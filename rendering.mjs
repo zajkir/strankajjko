@@ -58,8 +58,8 @@ export function prepareRenderPipeline(THREE, renderer, scene, camera) {
     composer.setPixelRatio(1);
     drawScene = new RenderPass(scene, camera);
     ambientOcclusion = new GTAOPass(scene, camera, 1, 1);
-    ambientOcclusion.blendIntensity = 0.44;
-    ambientOcclusion.updateGtaoMaterial({ radius: 0.38, distanceFallOff: 0.89, thickness: 0.65, scale: 1.02, samples: 10 });
+    ambientOcclusion.blendIntensity = 0.38;
+    ambientOcclusion.updateGtaoMaterial({ radius: 0.31, distanceFallOff: 0.92, thickness: 0.64, scale: 1.00, samples: 12 });
     ambientOcclusion.updatePdMaterial({ radius: 5, samples: 7, lumaPhi: 8, depthPhi: 2.5, normalPhi: 5 });
     composer.addPass(drawScene);
     composer.addPass(ambientOcclusion);
@@ -107,6 +107,11 @@ export function makeEnvironment(THREE, renderer) {
     [0.64, 0.38, 0.097, 0.143, 1.59, [0.90, 0.954, 1]],
     [0.43, 0.24, 0.051, 0.071, 0.40, [1, 0.89, 0.76]],
     [0.87, 0.51, 0.13, 0.12, 0.32, [0.94, 0.886, 0.805]],
+    // Slim daylight windows and soft vertical luminous panels add fine,
+    // believable highlights to glossy tiles, chrome and polished stone.
+    [0.055, 0.405, 0.022, 0.245, 1.28, [0.97, 0.986, 1]],
+    [0.325, 0.365, 0.030, 0.176, 0.69, [1, 0.956, 0.872]],
+    [0.740, 0.436, 0.023, 0.198, 0.81, [0.97, 0.970, 1]],
   ];
   const { toHalfFloat } = THREE.DataUtils;
   const smooth = (value, min, max) => THREE.MathUtils.smoothstep(value, min, max);
@@ -114,7 +119,7 @@ export function makeEnvironment(THREE, renderer) {
     for (let x = 0; x < width; x++) {
       const u = x / width;
       const v = y / height;
-      const sky = 0.14 + 0.32 * smooth(1 - v, 0.22, 0.98);
+      const sky = 0.16 + 0.30 * smooth(1 - v, 0.22, 0.98);
       const haze = (0.017 * Math.sin(u * 20 + v * 3) + 0.022 * Math.cos(u * 9 - v * 11)) * smooth(1 - v, 0.26, 0.75);
       const rgb = [sky + haze, sky * 0.98 + haze, sky * (0.85 + 0.20 * (1 - v)) + haze];
       for (const [cx, cy, rx, ry, energy, spectrum] of lights) {

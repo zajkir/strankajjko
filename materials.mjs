@@ -199,18 +199,19 @@ export function createMaterials(THREE, {
     brass: physical({
       color: 0xb39872,
       metalness: 0.93,
-      roughness: 0.36,
-      anisotropy: 0.17,
-      clearcoat: 0.04,
-      envMapIntensity: 0.92,
+      roughness: 0.30,
+      anisotropy: 0.24,
+      anisotropyRotation: Math.PI / 3,
+      clearcoat: 0.035,
+      envMapIntensity: 1.08,
     }),
     ceramic: physical({
       color: 0xebe7df,
       roughness: 0.24,
       ior: 1.51,
-      clearcoat: 0.42,
-      clearcoatRoughness: 0.18,
-      envMapIntensity: 0.68,
+      clearcoat: 0.49,
+      clearcoatRoughness: 0.15,
+      envMapIntensity: 0.83,
     }),
     setQuality(tier) {
       if (tier === 'ultra') tier = 'high';

@@ -19,7 +19,9 @@ export function buildArchitecture(ctx) {
   const wallFinish = materials.plaster.clone();
   const trim = mat('#ded8ca');
   const jambFinish = trim.clone();
+  // Matte ceiling coating avoids unrealistic specular flashes from point lights.
   const ceilingFinish = mat('#e7e1d4');
+  ceilingFinish.roughness = 0.98;
   const wallCap = mat('#b7ad99');
   const slab = mat('#474138');
   const frame = mat('#eae1ce', 0.38);

@@ -1331,6 +1331,10 @@ function makeBath(kit) {
     roughness: 0.94, map: materials.fabric.map, normalMap: materials.fabric.normalMap
   }), { quiet: 0xd2c1ad, atelier: 0xa26955, botanical: 0x758980 });
   const whiteGlow = material(0xf3ede4, { emissive: 0xffd0a0, emissiveIntensity: 0.8 });
+  const warmDiffuser = new THREE.MeshPhysicalMaterial({
+    color: 0xf9eddd, emissive: 0xffddba, emissiveIntensity: 1.40,
+    roughness: 0.34, clearcoat: 0.18, side: THREE.DoubleSide,
+  });
   const nicheDiffuser = material(0xf4e5ce, { emissive: 0xffc58c, emissiveIntensity: 1.9 });
   const smallStone = designFinish(material(0xbcab94, { roughness: 0.48 }), {
     quiet: 0xbcab94, atelier: 0xb17760, botanical: 0x83907a,
@@ -1574,6 +1578,12 @@ function makeBath(kit) {
   dispenser(kit, 4.888, 0.914, vanityZ + 0.365, darkGlass, brass, 0.034, 0.129);
   vase(kit, 4.895, 0.917, vanityZ - 0.376, 0.041, 0.108, smallStone, smokedGreen);
   mirror(kit, 4.650, 1.691, vanityZ, 0.683, 0.906, Math.PI / 2, 'bathroom');
+  // A softly glowing perimeter elevates the mirror without an expensive extra shadow map.
+  for (const z of [vanityZ - 0.336, vanityZ + 0.336]) {
+    const diffuser = box(warmDiffuser, 4.643, 1.691, z, 0.010, 0.742, 0.009, 0.004);
+    diffuser.castShadow = false;
+    hideInOverview(diffuser);
+  }
   for (const z of [vanityZ - 0.405, vanityZ + 0.405]) {
     hideInOverview(box(brass, 4.639, 1.699, z, 0.033, 0.366, 0.062, 0.014));
     hideInOverview(box(whiteGlow, 4.664, 1.699, z, 0.031, 0.316, 0.037, 0.014));
@@ -1646,9 +1656,37 @@ function makeBath(kit) {
   for (let i = -2; i <= 2; i++) {
     box(brass, 5.165 + i * 0.011, 0.0091, 1.745, 0.0031, 0.001, 0.066, 0.001).castShadow = false;
   }
+  // Continuous indirect cove lighting is less harsh than bare point lights.
+  const coveStrip = box(warmDiffuser, 5.875, 2.636, 3.111, 2.25, 0.006, 0.015, 0.002);
+  coveStrip.castShadow = false;
+  hideInOverview(coveStrip);
+  const coveL = light(5.84, 2.51, 2.98, 4.4, 0xffe4c9, 2.15,
+    'bath-cove-light', 'Nepriame stropné osvetlenie');
+  coveL.userData.emitter = { material: warmDiffuser, strength: 1.40 };
   const nicheLight = light(ledgeX, y1 - 0.095, rim - 0.016, 3.1, 0xffbd94, 1.45, 'bath-niche', 'Nika pri vani');
   nicheLight.userData.emitter = { material: nicheDiffuser, strength: 1.9 };
-  light(5.904, 2.53, 2.205, 16, 0xffdfc7, 3.4, 'bath-ceiling', 'Strop kúpeľne');
+  // Architectural downlights and small recessed lenses remain visible in all quality modes.
+  const rimFinish = brass.clone();
+  rimFinish.roughness = 0.27;
+  const glassLight = material(0xf6e8d7, {
+    emissive: 0xffddb0, emissiveIntensity: 1.12, roughness: 0.33,
+  });
+  for (const [i, x, z] of [[0, 5.24, 1.98], [1, 6.56, 2.30]]) {
+    const ring = new THREE.TorusGeometry(0.058, 0.006, 8, 36);
+    ring.rotateX(Math.PI / 2);
+    const trim = mesh(ring, rimFinish, x, 2.636, z);
+    trim.castShadow = false;
+    hideInOverview(trim);
+    const lens = new THREE.CircleGeometry(0.049, 32);
+    lens.rotateX(Math.PI / 2);
+    const emitter = mesh(lens, glassLight, x, 2.634, z);
+    emitter.castShadow = false;
+    hideInOverview(emitter);
+    const accent = light(x, 2.45, z, 4.8, 0xffe1bd, 1.6,
+      `bath-downlight-${i}`, 'Zapustené kúpeľňové svietidlo');
+    accent.userData.emitter = { material: glassLight, strength: 1.12 };
+  }
+  light(5.904, 2.53, 2.205, 13, 0xffdfc7, 3.4, 'bath-ceiling', 'Strop kúpeľne');
 }
 
 function makeWC(kit) {
@@ -1669,6 +1707,11 @@ function makeWC(kit) {
     hideInOverview(box(lacquer, x, 0.848, 1.377, 0.104, 1.695, 0.019, 0.006));
   }
   hideInOverview(box(brass, 6.696, 1.710, 1.38, 0.884, 0.014, 0.025, 0.003));
+  // Delicate shadow lines between the ribbed wall panels.
+  const recess = material(0x4b473f, { roughness: 0.84, metalness: 0.03 });
+  const seamPositions = Array.from({ length: 7 }, (_, i) => [6.366 + i * 0.109, 0.85, 1.386]);
+  const wcSeams = kit.copies(kit.boxGeometry(0.0026, 1.652, 0.0020), recess, seamPositions);
+  wcSeams.castShadow = false;
 
   const toiletProfile = [
     [0.114, 0.00, 0.123], [0.149, 0.077, 0.142], [0.223, 0.126, 0.169],
@@ -1742,6 +1785,27 @@ function makeWC(kit) {
   const sinkBlock = movableBlock(6.727, -0.198, 7.075, 0.057);
   describeFurniture('wc-vanity', 'Umývadlo vo WC', [0.35, 0.26, 0.91], sinkBlock, null, wcModels);
 
+  // WC previously had no mirror at all; this one now receives true planar reflections.
+  mirror(kit, 6.861, 1.468, -0.235, 0.434, 0.690, 0, 'wc');
+  const wcGlow = material(0xffead7, {
+    emissive: 0xffce99, emissiveIntensity: 1.0, roughness: 0.39,
+  });
+  const wcLed = box(wcGlow, 6.861, 1.866, -0.227, 0.345, 0.008, 0.011, 0.003);
+  wcLed.castShadow = false;
+  hideInOverview(wcLed);
+  const mirrorLight = light(6.867, 1.84, 0.014, 4.2, 0xffdfc7, 1.75,
+    'wc-vanity-light', 'Svetlo zrkadla WC');
+  mirrorLight.userData.emitter = { material: wcGlow, strength: 1.0 };
+
+  // Small porcelain washroom accessories at real scale, not just flat decals.
+  const frosted = material(0xdfe4da, { roughness: 0.40, metalness: 0.05 });
+  const amberSoap = material(0x6e5944, { roughness: 0.25, metalness: 0.03 });
+  box(frosted, 6.795, 0.876, -0.113, 0.042, 0.063, 0.046, 0.010);
+  cylinder(brass, 6.795, 0.918, -0.113, 0.010, 0.017, undefined, 18);
+  box(brass, 6.810, 0.927, -0.113, 0.038, 0.005, 0.007, 0.002);
+  const soap = sphere(amberSoap, 6.797, 0.840, -0.016, 0.027, 0.009, 0.016);
+  soap.castShadow = false;
+
   const toiletPaper = material(0xe9dfce, { roughness: 0.88, map: materials.fabric.map });
   const spindle = cylinder(brass, 7.047, 0.690, 0.827, 0.011, 0.149, 0.011, 12);
   spindle.rotation.x = Math.PI / 2;
@@ -1778,7 +1842,8 @@ function roundedOutline(path, width, height, radius) {
 function mirror(kit, x, y, z, width, height, angle, room) {
   const { THREE, scene, materials, box, hideInOverview, getReflectionState, mirrorReleases } = kit;
   const group = new THREE.Group();
-  group.name = room === 'bathroom' ? 'Zrkadlo v kúpeľni' : 'Zrkadlo v predsieni';
+  group.name = room === 'bathroom' ? 'Zrkadlo v kúpeľni' :
+    room === 'wc' ? 'Zrkadlo na WC' : 'Zrkadlo v predsieni';
   group.position.set(x, y, z);
   group.rotation.y = angle;
   scene.add(group);
@@ -1787,7 +1852,7 @@ function mirror(kit, x, y, z, width, height, angle, room) {
   const glassWidth = width - 0.033;
   const glassHeight = height - 0.033;
   let glassGeometry;
-  if (room === 'bathroom') {
+  if (room === 'bathroom' || room === 'wc') {
     const rim = roundedOutline(new THREE.Shape(), width, height, 0.094);
     const hole = roundedOutline(new THREE.Path(), glassWidth - 0.002, glassHeight - 0.002, 0.077);
     rim.holes.push(hole);
@@ -1831,9 +1896,11 @@ function mirror(kit, x, y, z, width, height, angle, room) {
       varying vec2 surfaceUV;
       varying vec4 projectedUV;
       void main() {
-        vec3 finish = mix(vec3(0.155, 0.173, 0.187), vec3(0.319, 0.328, 0.327), surfaceUV.y);
-        float panel = 1.0 - smoothstep(0.075, 0.36, abs(surfaceUV.x - 0.38 + 0.18 * surfaceUV.y));
-        finish += panel * vec3(0.032, 0.035, 0.037);
+        // Graceful luminous fallback while the first realtime reflection is prepared.
+        // The old fallback was nearly black and looked like a blank screen.
+        vec3 finish = mix(vec3(0.435, 0.460, 0.472), vec3(0.615, 0.630, 0.631), surfaceUV.y);
+        float panel = 1.0 - smoothstep(0.11, 0.40, abs(surfaceUV.x - 0.35 + 0.16 * surfaceUV.y));
+        finish += panel * vec3(0.115, 0.118, 0.116);
         if (validReflection) {
           vec2 uv = projectedUV.xy / max(projectedUV.w, 0.0001);
           if (min(uv.x, uv.y) > 0.0 && max(uv.x, uv.y) < 1.0) {
@@ -1895,8 +1962,12 @@ function mirror(kit, x, y, z, width, height, angle, room) {
     if (moving || tier === 'lite') return;
     if (version === lastVersion && lastCamera.equals(camera.matrixWorld) && lastProjection.equals(camera.projectionMatrix)) return;
     eye.setFromMatrixPosition(camera.matrixWorld);
-    if (room === 'bathroom' ? eye.x < 4.60 || eye.x > 7.16 || eye.z < 1.60 || eye.z > 3.19
-      : eye.x < 3.78 || eye.x > 5.94 || eye.z < 3.17 || eye.z > 4.89) return;
+    const inRoom = room === 'bathroom'
+      ? eye.x >= 4.60 && eye.x <= 7.16 && eye.z >= 1.60 && eye.z <= 3.19
+      : room === 'wc'
+        ? eye.x >= 6.18 && eye.x <= 7.21 && eye.z >= -0.29 && eye.z <= 1.43
+        : eye.x >= 3.78 && eye.x <= 5.94 && eye.z >= 3.17 && eye.z <= 4.89;
+    if (!inRoom) return;
     mirrorPosition.setFromMatrixPosition(glass.matrixWorld);
     rotation.extractRotation(glass.matrixWorld);
     normal.set(0, 0, 1).applyMatrix4(rotation);
@@ -1960,13 +2031,6 @@ function mirror(kit, x, y, z, width, height, angle, room) {
     const incidence = -incident.dot(normal) / incident.length();
     silver.uniforms.mirrorStrength.value = 0.89 + 0.065 * (1 - incidence) ** 4;
 
-    textureMatrix.set(
-      0.5, 0, 0, 0.5,
-      0, 0.5, 0, 0.5,
-      0, 0, 0.5, 0.5,
-      0, 0, 0, 1
-    ).multiply(virtualCamera.projectionMatrix).multiply(virtualCamera.matrixWorldInverse).multiply(glass.matrixWorld);
-
     clipPlane.setFromNormalAndCoplanarPoint(normal, mirrorPosition).applyMatrix4(virtualCamera.matrixWorldInverse);
     clipping.set(clipPlane.normal.x, clipPlane.normal.y, clipPlane.normal.z, clipPlane.constant);
     const projection = virtualCamera.projectionMatrix.elements;
@@ -1982,6 +2046,14 @@ function mirror(kit, x, y, z, width, height, angle, room) {
     projection[10] = clipping.z + 0.997;
     projection[14] = clipping.w;
     virtualCamera.projectionMatrixInverse.copy(virtualCamera.projectionMatrix).invert();
+    // Project UVs using the SAME oblique-clipped projection as the reflection pass.
+    // Before this change, the projection was built before clipping, causing drift.
+    textureMatrix.set(
+      0.5, 0, 0, 0.5,
+      0, 0.5, 0, 0.5,
+      0, 0, 0.5, 0.5,
+      0, 0, 0, 1
+    ).multiply(virtualCamera.projectionMatrix).multiply(virtualCamera.matrixWorldInverse).multiply(glass.matrixWorld);
 
     const previousTarget = renderer.getRenderTarget();
     const previousCube = renderer.getActiveCubeFace();
