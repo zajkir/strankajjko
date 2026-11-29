@@ -2074,19 +2074,19 @@ function makeWC(kit) {
   const drainCore = cylinder(darkDrain, basinX, 0.766, basinZ,
     0.010, 0.0015, undefined, 26);
   drainCore.castShadow = false;
-  cylinder(brushedChrome, basinX, 0.898, basinZ - 0.177,
+  cylinder(brushedChrome, basinX, 0.898, basinZ - 0.105,
     0.018, 0.078, undefined, 30);
   const faucetNeck = tube(brushedChrome, [
-    [basinX, 0.932, basinZ - 0.177],
-    [basinX, 0.976, basinZ - 0.175],
-    [basinX, 0.988, basinZ - 0.145],
-    [basinX, 0.985, basinZ - 0.089],
+    [basinX, 0.932, basinZ - 0.105],
+    [basinX, 0.976, basinZ - 0.103],
+    [basinX, 0.988, basinZ - 0.078],
+    [basinX, 0.985, basinZ - 0.019],
   ], 0.023, 24);
   faucetNeck.castShadow = true;
-  cylinder(brushedChrome, basinX, 0.980, basinZ - 0.091,
+  cylinder(brushedChrome, basinX, 0.980, basinZ - 0.021,
     0.009, 0.013, undefined, 24);
   const lever = box(brushedChrome, basinX + 0.030, 0.956,
-    basinZ - 0.177, 0.050, 0.008, 0.011, 0.003);
+    basinZ - 0.105, 0.050, 0.008, 0.011, 0.003);
   lever.castShadow = false;
 
   const sinkBlock = movableBlock(6.683, -0.209, 7.039, 0.053);
