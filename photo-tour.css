@@ -55,6 +55,41 @@
   font-size: .77rem;
 }
 .photo-tour-active .stage { border-color: #9a7650; box-shadow: 0 13px 38px #39302a18; }
+/* The room chooser becomes a row of photographic miniatures in cinematic mode. */
+body.photo-tour-active .room-button {
+  flex: 0 0 clamp(6.9rem, 11vw, 10.2rem);
+  min-height: 4.1rem;
+  position: relative;
+  align-items: end;
+  justify-content: start;
+  padding: .45rem .54rem;
+  border-color: #84745e;
+  border-radius: .44rem;
+  color: #fffaf1;
+  background-color: #362f28;
+  background-image: linear-gradient(0deg, #130e0be0, #130e0b11 75%), var(--room-photo, none);
+  background-position: center;
+  background-size: cover;
+  font-weight: 800;
+  text-shadow: 0 2px 6px #080706;
+}
+body.photo-tour-active .room-button .room-icon { display: none; }
+body.photo-tour-active .room-button .room-name { white-space: normal; line-height: 1.1; }
+body.photo-tour-active .room-button:hover,
+body.photo-tour-active .room-button.is-photo-current {
+  color: #fffef7;
+  background-color: #554232;
+  border-color: #f0ce97;
+  box-shadow: inset 0 0 0 1px #f0ce97ba;
+}
+body.photo-tour-active .room-button[data-room="living"] { --room-photo: url('./renders/byt06-living.webp'); }
+body.photo-tour-active .room-button[data-room="kitchen"] { --room-photo: url('./renders/byt06-kitchen.webp'); }
+body.photo-tour-active .room-button[data-room="bedroom"] { --room-photo: url('./renders/byt06-bedroom.webp'); }
+body.photo-tour-active .room-button[data-room="bathroom"] { --room-photo: url('./renders/byt06-bathroom.webp'); }
+body.photo-tour-active .room-button[data-room="wc"] { --room-photo: url('./renders/byt06-wc.webp'); }
+body.photo-tour-active .room-button[data-room="hall"] { --room-photo: url('./renders/byt06-hall.webp'); }
+body.photo-tour-active .room-button[data-room="balcony"] { --room-photo: url('./renders/byt06-balcony.webp'); }
+
 .photoreal-host {
   position: absolute;
   z-index: 14;
