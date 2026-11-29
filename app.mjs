@@ -4,7 +4,7 @@ import { createStudioTools, planForExport } from './studio-tools.mjs';
 import { createMeasurement } from './measurement.mjs';
 import { createFrameBudget, deviceProfile, displayPlan, sampleFrameBudget } from './display-quality.mjs';
 import { createDetailEditor } from './detail-editor.mjs';
-import { featureViews } from './feature-views.mjs';
+import { featureViews } from './feature-views.mjs?rev=wc-chair-fix-20261129';
 
 const byId = id => document.getElementById(id);
 const viewport = byId('viewport') ?? byId('stage');
@@ -80,7 +80,7 @@ async function initialize() {
     import('./materials.mjs'),
     import('./architecture.mjs'),
     import('./living.mjs?rev=9f4f99e'),
-    import('./rooms.mjs?rev=9f4f99e'),
+    import('./rooms.mjs?rev=wc-chair-fix-20261129'),
     import('./exterior.mjs'),
     import('./rendering.mjs'),
   ]);
