@@ -13,7 +13,7 @@ if (root && opener) {
     { id: 'bedroom', label: 'Spálňa', subtitle: 'Jemné textílie a teplé drevo', room: 'bedroom', image: 'bedroom', position: '50% 50%' },
     { id: 'bathroom', label: 'Kúpeľňa', subtitle: 'Voľne stojaca vaňa a kamenný obklad', room: 'bathroom', image: 'bathroom', position: '50% 50%' },
     { id: 'bath-vanity', label: 'Kúpeľňa · umývadlo', subtitle: 'Mosadz, mramor a glazovaná keramika', room: 'bathroom', feature: 'bath-vanity', image: 'bath-vanity', position: '50% 50%' },
-    { id: 'bath-tub', label: 'Kúpeľňa · vaňa', subtitle: 'Zapustená nika a elegantné detaily', room: 'bathroom', feature: 'bath-tub', image: 'bath-tub', position: '50% 50%' },
+    { id: 'bath-tub', label: 'Pôvodná vaňa · archív', subtitle: 'Starý záber. Aktuálny 3D návrh má sprchovací kút.', room: 'bathroom', feature: 'bath-shower', image: 'bath-tub', position: '50% 50%' },
     { id: 'wc', label: 'Samostatné WC', subtitle: 'Minimalistická sanitárna keramika', room: 'wc', image: 'wc', position: '50% 50%' },
     { id: 'hall', label: 'Vstupná hala', subtitle: 'Pokojná paleta s prirodzeným materiálom', room: 'hall', image: 'hall', position: '50% 50%' },
     { id: 'balcony', label: 'Balkón', subtitle: 'Svetlo, priestor a výhľad von', room: 'balcony', image: 'balcony', position: '50% 50%' },
