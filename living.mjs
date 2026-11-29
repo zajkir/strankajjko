@@ -1,4 +1,4 @@
-import { mountRealAsset } from './real-furniture.mjs';
+import { mountRealAsset } from './real-furniture.mjs?rev=9f4f99e';
 
 export function furnishLiving({ THREE, scene, materials, block, lamp, interactive, invalidate }) {
   const room = new THREE.Group();
