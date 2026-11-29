@@ -968,7 +968,9 @@ function makeBedroom(kit) {
     placeBed(resetLayout ? 'preset' : bedPosition);
     const deskZ = { quiet: -2.27, atelier: -3.13, botanical: -2.48 }[design];
     moveAssembly(THREE, deskGroup, [deskBounds], Math.PI, 14.497, 5.64 + deskZ);
-    moveAssembly(THREE, chairGroup, [chairBounds], Math.PI, 14.355, 5.64 + deskZ);
+    // Keep 18–22 cm of clearance between the desk and chair footprint.
+    // Previous pivot 14.355 placed the chair BACK inside the desktop.
+    moveAssembly(THREE, chairGroup, [chairBounds], Math.PI, 14.695, 5.64 + deskZ);
     // Both GLB replacements follow original no-collision workstations.
     realDesk.position.copy(deskGroup.position);
     realDesk.rotation.copy(deskGroup.rotation);
@@ -2004,8 +2006,9 @@ function makeWC(kit) {
   };
   describeFurniture('wc-vanity', 'Umývadlo vo WC', [0.35, 0.26, 0.91], sinkBlock, null, wcModels);
   void mountRealAsset(THREE, {
-    key: 'smallSink', parent: realSmallSink, position: [basinX, 0, basinZ],
-    size: [0.34, 1.02, 0.25], yaw: -Math.PI / 2,
+    // Compact wall-mounted ceramic basin at usable height, without a pedestal.
+    key: 'smallSink', parent: realSmallSink, position: [basinX, 0.71, basinZ],
+    size: [0.34, 0.26, 0.25], yaw: -Math.PI / 2,
     onReady() { kit.setFurnitureModel('wc-vanity', 'real'); },
   });
 
