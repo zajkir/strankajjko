@@ -53,14 +53,14 @@ export function prepareRenderPipeline(THREE, renderer, scene, camera) {
   const supportsAO = renderer.extensions.has('EXT_color_buffer_float');
 
   function initialize() {
-    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 2 });
+    const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4 });
     composer = new EffectComposer(renderer, target);
     composer.setPixelRatio(1);
     drawScene = new RenderPass(scene, camera);
     ambientOcclusion = new GTAOPass(scene, camera, 1, 1);
-    ambientOcclusion.blendIntensity = 0.53;
-    ambientOcclusion.updateGtaoMaterial({ radius: 0.43, distanceFallOff: 0.89, thickness: 0.68, scale: 1.03, samples: 12 });
-    ambientOcclusion.updatePdMaterial({ radius: 5, samples: 10, lumaPhi: 8, depthPhi: 2.5, normalPhi: 5 });
+    ambientOcclusion.blendIntensity = 0.44;
+    ambientOcclusion.updateGtaoMaterial({ radius: 0.38, distanceFallOff: 0.89, thickness: 0.65, scale: 1.02, samples: 10 });
+    ambientOcclusion.updatePdMaterial({ radius: 5, samples: 7, lumaPhi: 8, depthPhi: 2.5, normalPhi: 5 });
     composer.addPass(drawScene);
     composer.addPass(ambientOcclusion);
     composer.addPass(new OutputPass());
