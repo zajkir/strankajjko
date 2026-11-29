@@ -1,4 +1,4 @@
-import { bathTubWall } from './plan.mjs';
+import { bathTubWall } from './plan.mjs?rev=20261129-layout2';
 import { mountRealAsset } from './real-furniture.mjs?rev=wc-chair-fix-20261129';
 
 export function furnishRooms(ctx) {
