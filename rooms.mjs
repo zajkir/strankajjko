@@ -1551,10 +1551,14 @@ function makeBath(kit) {
   const ribWeight = [0.28, 0.65, 1, 0.80, 0.32];
   const fluting = (angle, row) => (Math.cos(34 * angle) - 1) * 0.008 * (ribWeight[row] ?? 0);
   const flutedBody = mesh(loftGeometry(THREE, tubProfile, 0.82, 160, fluting), softWhite, tubX, 0.002, tubZ);
+  const realTub = new THREE.Group();
+  realTub.name = 'Moderná vaňa – skutočný GLB model';
+  scene.add(realTub);
   const tubModels = modelSet('oval', [
     ['oval', 'Oválna keramická vaňa', [ovalBody]],
     ['stone', 'Vaňa z minerálneho kompozitu', [stoneBody]],
     ['fluted', 'Vaňa s jemným reliéfom', [flutedBody]],
+    ['real', 'Realistická voľne stojaca vaňa (GLB)', [realTub]],
   ]);
   // The nonreflective shadow line at the base anchors the bathtub to the floor.
   const tubSeal = material(0x8a8079, { roughness: 0.82, metalness: 0 });
@@ -1577,6 +1581,7 @@ function makeBath(kit) {
   overflow.rotation.z = -Math.PI / 2 - 0.21;
   const overflowSlot = box(drain, tubX + 0.655, 0.435, tubZ, 0.004, 0.004, 0.025, 0.0008);
   overflowSlot.castShadow = false;
+  const oldTubDrain = scene.children.slice(tubHardwareStart);
   cylinder(gasket, 6.985, 0.007, 2.925, 0.057, 0.008, undefined, 24);
   cylinder(brass, 6.985, 0.023, 2.925, 0.053, 0.027, 0.055);
   cylinder(brass, 6.985, 0.078, 2.925, 0.023, 0.102, 0.026);
@@ -1607,7 +1612,21 @@ function makeBath(kit) {
   cylinder(drain, 6.991, 0.685, 2.736, 0.017, 0.0026, undefined, 24).rotation.z = handset.rotation.z;
   const tubHardware = scene.children.slice(tubHardwareStart);
   const tubBlock = kit.movableBlock(5.312, 2.398, 6.832, 3.121);
+  const tubApply = tubModels.apply;
+  tubModels.apply = id => {
+    const ok = tubApply(id);
+    if (ok) {
+      seal.visible = id !== 'real';
+      oldTubDrain.forEach(piece => { piece.visible = id !== 'real'; });
+    }
+    return ok;
+  };
   kit.describeFurniture('tub', 'Voľne stojaca vaňa', [1.52, 0.72, 0.56], tubBlock, null, tubModels);
+  void mountRealAsset(THREE, {
+    key: 'bathtub', parent: realTub, position: [tubX, 0, tubZ],
+    size: [1.52, 0.58, 0.72], yaw: 0, priority: true,
+    onReady() { kit.setFurnitureModel('tub', 'real'); },
+  });
 
   const vanityZ = 2.018;
   const span = 0.91;
@@ -1644,10 +1663,14 @@ function makeBath(kit) {
     box(linen, 4.933, 0.525 + j * 0.044, vanityZ + 0.152, 0.251 - j * 0.02, 0.048, 0.26 - j * 0.017, 0.020);
   }
   const stoneVanity = collect(stoneStart);
+  const realVanity = new THREE.Group();
+  realVanity.name = 'Kúpeľňová skrinka – GLB';
+  scene.add(realVanity);
   const vanityModels = modelSet('oak', [
     ['oak', 'Dub so skrytými úchytmi', [oakVanity]],
     ['walnut', 'Orech a brúsená mosadz', [walnutVanity]],
     ['stone', 'Kamenná konzola s policou', [stoneVanity]],
+    ['real', 'Realistická skrinka s umývadlom (GLB)', [realVanity]],
   ]);
   kit.detailMaterial('bathVanity', [oakVanity, walnutVanity, stoneVanity],
     [cabinetOak, vanityBody, mineral], kit.caseFinishes());
@@ -1675,7 +1698,7 @@ function makeBath(kit) {
     [0.155, 0.099, 0.269], [0.143, 0.076, 0.244], [0.115, 0.039, 0.206],
     [0.075, 0.023, 0.133], [0.001, 0.018, 0.001],
   ];
-  mesh(loftGeometry(THREE, sinkBody, 0.51, 56), ceramic, 4.864, 0.905, vanityZ);
+  const oldVanitySink = mesh(loftGeometry(THREE, sinkBody, 0.51, 56), ceramic, 4.864, 0.905, vanityZ);
   const sinkHardwareStart = scene.children.length;
   drainCover(4.867, 0.926, vanityZ, 0.022);
   const basinOverflow = cylinder(brass, 4.734, 0.972, vanityZ, 0.011, 0.003, undefined, 24);
@@ -1697,6 +1720,22 @@ function makeBath(kit) {
   cylinder(brass, 4.861, 1.060, vanityZ, 0.012, 0.002, undefined, 28);
   cylinder(drain, 4.861, 1.059, vanityZ, 0.007, 0.0018, undefined, 24);
   const sinkHardware = scene.children.slice(sinkHardwareStart);
+  const realVanityApply = vanityModels.apply;
+  vanityModels.apply = id => {
+    const ok = realVanityApply(id);
+    if (ok) {
+      const procedural = id !== 'real';
+      slab.visible = procedural;
+      oldVanitySink.visible = procedural;
+      sinkHardware.forEach(item => { item.visible = procedural; });
+    }
+    return ok;
+  };
+  void mountRealAsset(THREE, {
+    key: 'vanity', parent: realVanity, position: [4.86, 0, vanityZ],
+    size: [0.43, 1.02, 0.90], yaw: Math.PI / 2,
+    onReady() { kit.setFurnitureModel('bath-vanity', 'real'); },
+  });
   kit.detailMaterial('bathFaucet', [...tubHardware, ...sinkHardware], [brass], kit.metalFinishes());
   dispenser(kit, 4.888, 0.914, vanityZ + 0.365, darkGlass, brass, 0.034, 0.129);
   vase(kit, 4.895, 0.917, vanityZ - 0.376, 0.041, 0.108, smallStone, smokedGreen);
@@ -1864,6 +1903,7 @@ function makeWC(kit) {
   const wcSeams = kit.copies(kit.boxGeometry(0.0026, 1.652, 0.0020), recess, seamPositions);
   wcSeams.castShadow = false;
 
+  const oldWCStart = scene.children.length;
   const toiletProfile = [
     [0.114, 0.00, 0.123], [0.149, 0.077, 0.142], [0.223, 0.126, 0.169],
     [0.272, 0.194, 0.184], [0.287, 0.241, 0.189], [0.282, 0.267, 0.186],
@@ -1897,8 +1937,21 @@ function makeWC(kit) {
   for (const x of [wcX - 0.052, wcX + 0.045]) {
     cylinder(brass, x, 1.019, 1.348, 0.031, 0.012, 0.031, 18).rotation.x = Math.PI / 2;
   }
+  const oldWCParts = scene.children.slice(oldWCStart);
+  const realWC = new THREE.Group();
+  realWC.name = 'Keramické WC – skutočný GLB';
+  scene.add(realWC);
+  const wcBowlModels = modelSet('original', [
+    ['original', 'Závesné WC', oldWCParts],
+    ['real', 'Realistické keramické WC (GLB)', [realWC]],
+  ]);
   const wcBlock = movableBlock(6.493, 0.805, 6.903, 1.390);
-  describeFurniture('wc-bowl', 'Závesné WC', [0.41, 0.59, 0.46], wcBlock);
+  describeFurniture('wc-bowl', 'Závesné WC', [0.41, 0.59, 0.46], wcBlock, null, wcBowlModels);
+  void mountRealAsset(THREE, {
+    key: 'toilet', parent: realWC, position: [wcX, 0, wcZ],
+    size: [0.41, 0.61, 0.46], yaw: Math.PI,
+    onReady() { kit.setFurnitureModel('wc-bowl', 'real'); },
+  });
 
   const basinX = 6.901;
   const basinZ = -0.068;
@@ -1919,22 +1972,39 @@ function makeWC(kit) {
   const paintStart = scene.children.length;
   box(lacquer, basinX, 0.699, basinZ, 0.329, 0.271, 0.237, 0.017);
   const paintBase = collect(paintStart);
+  const realSmallSink = new THREE.Group();
+  realSmallSink.name = 'Umývadlo WC GLB';
+  scene.add(realSmallSink);
   const wcModels = modelSet('oak', [
     ['oak', 'Kompaktná dubová skrinka', [oakBase]],
     ['stone', 'Závesná kamenná polica', [stoneBase]],
     ['lacquer', 'Hladká lakovaná skrinka', [paintBase]],
+    ['real', 'Realistické malé umývadlo (GLB)', [realSmallSink]],
   ]);
   kit.detailMaterial('wcVanity', [oakBase, stoneBase, paintBase], [warmOak, stone, lacquer], kit.caseFinishes());
   const miniSink = [
     [0.144, 0, 0.098], [0.167, 0.039, 0.121], [0.171, 0.073, 0.125], [0.153, 0.078, 0.105],
     [0.127, 0.069, 0.083], [0.108, 0.036, 0.068], [0.001, 0.029, 0.001],
   ];
+  const oldWCSinkStart = scene.children.length;
   mesh(loftGeometry(THREE, miniSink, 0.67, 40), ceramic, basinX, 0.828, basinZ);
   cylinder(brass, basinX, 0.857, basinZ, 0.016, 0.004, 0.016, 18);
   tube(brass, [[basinX, 0.876, -0.165], [basinX, 1.011, -0.160], [basinX, 1.034, -0.093],
     [basinX, 1.011, -0.050]], 0.024, 12);
   const sinkBlock = movableBlock(6.727, -0.198, 7.075, 0.057);
+  const oldWCSinkParts = scene.children.slice(oldWCSinkStart);
+  const originalWCSinkApply = wcModels.apply;
+  wcModels.apply = id => {
+    const ok = originalWCSinkApply(id);
+    if (ok) oldWCSinkParts.forEach(item => { item.visible = id !== 'real'; });
+    return ok;
+  };
   describeFurniture('wc-vanity', 'Umývadlo vo WC', [0.35, 0.26, 0.91], sinkBlock, null, wcModels);
+  void mountRealAsset(THREE, {
+    key: 'smallSink', parent: realSmallSink, position: [basinX, 0, basinZ],
+    size: [0.34, 1.02, 0.25], yaw: -Math.PI / 2,
+    onReady() { kit.setFurnitureModel('wc-vanity', 'real'); },
+  });
 
   // WC previously had no mirror at all; this one now receives true planar reflections.
   mirror(kit, 6.861, 1.468, -0.235, 0.434, 0.690, 0, 'wc');
