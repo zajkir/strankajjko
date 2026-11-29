@@ -203,7 +203,7 @@ async function initialize() {
   Object.assign(sun.shadow.camera, { left: -8.2, right: 8.2, top: 6.9, bottom: -6.9, near: 0.5, far: 30 });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = -0.00035;
-  sun.shadow.normalBias = 0.019;
+  sun.shadow.normalBias = 0.013;
   sun.shadow.radius = 2.2;
   scene.add(sun, sun.target);
 
@@ -375,7 +375,7 @@ async function initialize() {
       lampAmountByZone.set(entry.zone, (lampAmountByZone.get(entry.zone) ?? 0) + light.intensity);
     }
     updateRoomFill(prefs);
-    renderer.toneMappingExposure = THREE.MathUtils.lerp(1.16 + soft * 0.03, 1.14, amount);
+    renderer.toneMappingExposure = THREE.MathUtils.lerp(1.115 + soft * 0.03, 1.08, amount);
     outside.setEvening(amount, soft);
     scene.background.copy(studioView ? stageColor : skyDay);
     if (!studioView) scene.background.lerp(skySoft, soft).lerp(skyEvening, amount);
@@ -392,7 +392,7 @@ async function initialize() {
   }
 
   function updateRoomFill(prefs = settings, zone = roomAt(playerX, playerZ), overview = visualMode === 'overview') {
-    if (effectiveTier === 'high') return;
+    if (effectiveTier === 'high' || effectiveTier === 'ultra') return;
     positionFill(roomFill, overview ? 'living' : zone, prefs, budgetLights ? 1 : 1.06);
     if (!budgetLights) positionFill(adjacentFill, overview ? 'bedroom' : secondaryZones[zone], prefs, 0.83);
   }
