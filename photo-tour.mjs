@@ -179,12 +179,13 @@ if (root && opener) {
     if (!image.src.endsWith('/byt06-' + scene.image + '.webp')) image.src = source(scene, false);
   });
 
-  // The difference is immediately visible on first visit. The choice is retained
-  // within the browser tab, and ?rezim=3d always opens the original realtime tour.
+  // Start in actual interactive 3D, so visitors can examine the remodelled
+  // furniture immediately. Pre-rendered shots remain an explicit optional mode.
   let stored;
   try { stored = sessionStorage.getItem('byt06-view-mode'); } catch {}
   const explicitly3D = params.get('rezim') === '3d' || params.get('rezim') === 'walk';
-  if (!explicitly3D && (explicitScene || stored !== '3d')) {
+  const explicitlyPhoto = Boolean(explicitScene) || params.get('rezim') === 'foto';
+  if (!explicitly3D && (explicitlyPhoto || stored === 'photo')) {
     open(indexById.has(explicitScene) ? explicitScene : 'living', false);
   } else {
     close(false);
