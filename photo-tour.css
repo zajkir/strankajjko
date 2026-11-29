@@ -1,0 +1,320 @@
+/* CINEMATIC INTERIOR TOUR
+ * Distinct from the Three.js canvas. These images are pre-rendered photos,
+ * while the original WebGL walkthrough remains one click away.
+ */
+#open-photo-tour {
+  min-height: 2.55rem;
+  border: 1px solid #866a49;
+  border-radius: .58rem;
+  padding: .52rem .95rem;
+  color: #f8eddd;
+  background: linear-gradient(130deg, #30241d, #66503b);
+  box-shadow: 0 3px 14px #4b321329, inset 0 1px 0 #f8deb337;
+  font-size: .76rem;
+  font-weight: 850;
+  letter-spacing: .015em;
+  white-space: nowrap;
+}
+#open-photo-tour::before {
+  content: '';
+  display: inline-block;
+  width: .53rem;
+  height: .53rem;
+  margin-right: .52rem;
+  border-radius: 50%;
+  background: #ffe2a9;
+  box-shadow: 0 0 0 3px #ffe2a92e, 0 0 15px #ffe2a98c;
+}
+#open-photo-tour:hover,
+#open-photo-tour[aria-pressed="true"] {
+  background: linear-gradient(130deg, #171c1b, #3a3731);
+  border-color: #ae875b;
+  color: #fff9ea;
+}
+.photo-tour-active :is(.stage-top, .stage-bottom, .touch-controls, .zoom-controls, .measure-hud, #loading, #error-state) {
+  display: none !important;
+}
+.photo-tour-active .stage-caption :is(.desktop-controls, .mobile-controls, .overview-controls, .overview-touch) {
+  display: none !important;
+}
+.photo-tour-active #stage-caption::before {
+  content: 'Fotorealistické zábery · šípkami meníš miestnosti · 3D prehliadka je dostupná jedným kliknutím';
+  display: inline;
+  color: #705e49;
+  font-size: .77rem;
+}
+.photo-tour-active .stage { border-color: #9a7650; box-shadow: 0 13px 38px #39302a18; }
+.photoreal-host {
+  position: absolute;
+  z-index: 14;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  color: #fff9ee;
+  background: #151814;
+  isolation: isolate;
+  font-family: var(--sans);
+}
+.photoreal-main {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 13rem;
+  overflow: hidden;
+  background: radial-gradient(ellipse at 30% 40%, #817567, #21201b 80%);
+}
+.photoreal-image {
+  width: 100%;
+  height: 100%;
+  position: absolute;
+  inset: 0;
+  display: block;
+  object-fit: cover;
+  object-position: center;
+  filter: saturate(1.035) contrast(1.035);
+  transform: translateZ(0);
+  backface-visibility: hidden;
+}
+.photoreal-main::after {
+  content: '';
+  position: absolute;
+  z-index: 0;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(180deg, #090807a5 0%, transparent 27%, transparent 44%, #100b08b5 91%, #0c0a07df 100%);
+}
+.photoreal-top {
+  position: absolute;
+  z-index: 2;
+  left: clamp(.75rem, 2.1%, 1.55rem);
+  right: clamp(.75rem, 2.1%, 1.55rem);
+  top: clamp(.65rem, 1.8%, 1.35rem);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .5rem;
+}
+.photoreal-badge,
+.photoreal-counter {
+  display: inline-flex;
+  align-items: center;
+  gap: .42rem;
+  border: 1px solid #f8e8d249;
+  border-radius: 999px;
+  padding: .44rem .76rem;
+  font-size: .63rem;
+  font-weight: 840;
+  text-transform: uppercase;
+  letter-spacing: .12em;
+  color: #fff3df;
+  background: #17120fc4;
+  backdrop-filter: blur(15px);
+}
+.photoreal-badge::before {
+  content: '';
+  width: .37rem;
+  height: .37rem;
+  border-radius: 50%;
+  background: #e8c18b;
+  box-shadow: 0 0 8px #fce0a991;
+}
+.photoreal-close,
+.photoreal-fullscreen {
+  appearance: none;
+  border: 1px solid #f8e8d260;
+  border-radius: .48rem;
+  min-height: 2.15rem;
+  padding: .44rem .72rem;
+  color: #fff5e6;
+  background: #181511c9;
+  backdrop-filter: blur(10px);
+  font: 760 .72rem/1 var(--sans);
+}
+.photoreal-close:hover,
+.photoreal-fullscreen:hover { background: #2e261ee9; border-color: #f4dcb2b8; }
+.photoreal-headline {
+  position: absolute;
+  z-index: 1;
+  left: clamp(1.15rem, 4%, 3rem);
+  right: 6rem;
+  bottom: clamp(1rem, 6.3%, 3rem);
+  pointer-events: none;
+}
+.photoreal-kicker {
+  margin: 0 0 .32rem;
+  color: #f2d8b5;
+  font-size: clamp(.62rem, .78vw, .8rem);
+  letter-spacing: .19em;
+  text-transform: uppercase;
+  font-weight: 800;
+}
+.photoreal-headline h2 {
+  margin: 0;
+  font: 450 clamp(2rem, 4.2vw, 4.55rem)/1.05 var(--serif);
+  letter-spacing: -.025em;
+  text-shadow: 0 3px 24px #090805b0;
+  color: #fffdf7;
+}
+.photoreal-headline p:last-child {
+  margin: .45rem 0 0;
+  max-width: 34rem;
+  color: #f3e8d9;
+  font-size: clamp(.78rem, 1.06vw, 1.03rem);
+  text-shadow: 0 2px 10px #090805bb;
+}
+.photoreal-arrows {
+  position: absolute;
+  z-index: 2;
+  left: clamp(.65rem, 1.5%, 1.3rem);
+  right: clamp(.65rem, 1.5%, 1.3rem);
+  top: 43%;
+  display: flex;
+  justify-content: space-between;
+  pointer-events: none;
+}
+.photoreal-arrow {
+  pointer-events: auto;
+  appearance: none;
+  width: clamp(2.15rem, 4vw, 3rem);
+  height: clamp(2.15rem, 4vw, 3rem);
+  border: 1px solid #fff5e19a;
+  border-radius: 100%;
+  color: #fff;
+  background: #17130e90;
+  backdrop-filter: blur(12px);
+  font: 400 1.5rem/1 var(--sans);
+  transition: transform .17s, background .17s;
+}
+.photoreal-arrow:hover {
+  transform: scale(1.09);
+  background: #231c15de;
+}
+.photoreal-footer {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: .65rem;
+  padding: .7rem clamp(.7rem, 1.8vw, 1.25rem) .74rem;
+  border-top: 1px solid #c8a87548;
+  background: linear-gradient(180deg, #20221f, #151713);
+}
+.photoreal-strip {
+  min-height: 5.0rem;
+  display: flex;
+  align-items: stretch;
+  gap: .52rem;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-color: #ad8b5b #272621;
+  scrollbar-width: thin;
+  scroll-snap-type: x proximity;
+}
+.photoreal-thumb {
+  position: relative;
+  flex: 0 0 clamp(6.4rem, 11vw, 9.5rem);
+  min-width: 0;
+  height: 4.75rem;
+  overflow: hidden;
+  padding: 0;
+  border: 1px solid #cec0a339;
+  border-radius: .37rem;
+  background: #36312c;
+  color: #fff9ef;
+  text-align: left;
+  scroll-snap-align: start;
+  transition: border-color .2s, box-shadow .2s;
+}
+.photoreal-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: .70;
+  transition: opacity .2s, transform .35s;
+}
+.photoreal-thumb span {
+  position: absolute;
+  inset: auto 0 0;
+  padding: .7rem .3rem .24rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: .62rem;
+  font-weight: 780;
+  color: #fff8e8;
+  background: linear-gradient(transparent, #080706da 75%);
+  text-shadow: 0 1px 3px #080706;
+}
+.photoreal-thumb:hover,
+.photoreal-thumb.is-current {
+  border-color: #edc68c;
+  box-shadow: inset 0 0 0 1px #edc68c80;
+}
+.photoreal-thumb:hover img,
+.photoreal-thumb.is-current img { opacity: 1; transform: scale(1.035); }
+.photoreal-footer-line {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+}
+.photoreal-note {
+  min-width: 0;
+  color: #bfb3a2;
+  font-size: .67rem;
+  line-height: 1.35;
+}
+.photoreal-actions {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: .48rem;
+}
+.photoreal-enter-3d {
+  min-height: 2.35rem;
+  padding: .47rem .86rem;
+  border: 1px solid #e2c18c;
+  border-radius: .43rem;
+  background: #edd5ab;
+  color: #282016;
+  font: 850 .73rem/1.2 var(--sans);
+  white-space: nowrap;
+}
+.photoreal-enter-3d:hover { background: #fff0d0; }
+.photoreal-host:fullscreen {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+}
+@media (max-width: 900px) {
+  #open-photo-tour { order: -1; padding-inline: .65rem; font-size: .72rem; }
+  .photoreal-headline { right: 3.8rem; }
+  .photoreal-note { max-width: 32rem; }
+}
+@media (max-width: 600px) {
+  #open-photo-tour { width: 100%; order: -1; justify-self: stretch; }
+  .photoreal-main { min-height: 15rem; }
+  .photoreal-headline { bottom: 1rem; right: .85rem; left: .9rem; }
+  .photoreal-headline h2 { font-size: clamp(1.75rem, 7.8vw, 2.5rem); }
+  .photoreal-headline p:last-child { font-size: .76rem; }
+  .photoreal-arrows { top: 39%; }
+  .photoreal-top { left: .6rem; right: .6rem; top: .6rem; }
+  .photoreal-badge { padding: .37rem .55rem; font-size: .53rem; letter-spacing: .09em; }
+  .photoreal-counter { display: none; }
+  .photoreal-close { padding: .42rem .47rem; font-size: .66rem; }
+  .photoreal-footer { gap: .44rem; padding: .5rem; }
+  .photoreal-strip { min-height: 3.9rem; gap: .35rem; }
+  .photoreal-thumb { flex-basis: 5.8rem; height: 3.9rem; }
+  .photoreal-footer-line { align-items: flex-start; }
+  .photoreal-note { max-width: 48%; font-size: .60rem; }
+  .photoreal-fullscreen { display: none; }
+  .photoreal-enter-3d { min-height: 2.25rem; padding-inline: .58rem; font-size: .68rem; }
+  .photo-tour-active #stage-caption::before { font-size: .68rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .photoreal-thumb img, .photoreal-arrow, #open-photo-tour { transition: none; }
+}
