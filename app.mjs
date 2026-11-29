@@ -245,8 +245,8 @@ async function initialize() {
     { id: 'kitchen', x: 3.60, z: 3.22, lookX: 1.37, lookZ: 4.09, pitch: -0.107 },
     // Stand away from the desk lamp; the previous shot exaggerated its size
     // because the lens was only half a metre away from the work area.
-    { id: 'bedroom', x: 6.43, z: -1.80, lookX: 8.40, lookZ: -2.72, pitch: -0.072 },
-    { id: 'bathroom', x: 5.68, z: 1.72, lookX: 5.35, lookZ: 2.60, pitch: -0.16 },
+    { id: 'bedroom', x: 8.46, z: -3.22, lookX: 6.23, lookZ: -2.64, pitch: -0.078 },
+    { id: 'bathroom', x: 5.62, z: 1.76, lookX: 6.07, lookZ: 2.78, pitch: -0.12 },
     { id: 'wc', x: 6.57, z: 0.305, lookX: 6.69, lookZ: 1.12, pitch: -0.20 },
     { id: 'hall', x: 4.90, z: 4.36, lookX: 5.58, lookZ: 3.85, pitch: -0.06 },
     { id: 'balcony', x: 6.92, z: -4.80, lookX: 9.39, lookZ: -5.86, pitch: -0.058 },
