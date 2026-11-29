@@ -7,6 +7,8 @@
   <meta name="description" content="Interiér bytu 06 v troch dizajnových variantoch. Prejdi sa po byte, porovnaj návrhy, zmeraj priestor a ulož podklady.">
   <title>Byt 06 | Interaktívna prehliadka</title>
   <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./photo-tour.css">
+  <link rel="preload" href="./renders/byt06-living-hd.webp" as="image" type="image/webp">
   <link rel="modulepreload" href="./vendor/three.module.min.js">
   <link rel="modulepreload" href="./vendor/three.core.min.js">
   <noscript><style>#loading { display: none !important; }</style></noscript>
@@ -83,6 +85,7 @@
           <button type="button" id="mode-compare" data-mode="compare" aria-pressed="false"><svg><use href="#i-compare"/></svg>Porovnať</button>
           <button type="button" id="mode-gallery" data-mode="gallery" aria-pressed="false" aria-label="Fotogaléria"><svg><use href="#i-gallery"/></svg><span class="gallery-mode-wide">Fotogaléria</span><span class="gallery-mode-small" aria-hidden="true">Fotky</span></button>
         </div>
+        <button type="button" id="open-photo-tour" aria-controls="photoreal-host" aria-pressed="false">Fotorealistická prehliadka</button>
         <div class="quality-inline" id="quality-tools">
           <label for="quality-setting"><svg aria-hidden="true"><use href="#i-settings"/></svg>Grafika</label>
           <select id="quality-setting" aria-describedby="quality-description">
@@ -100,6 +103,39 @@
       <section class="visualizer" aria-label="Vizualizácia a pôdorys">
         <div class="stage" id="viewport">
           <div id="scene-host" class="scene" tabindex="0" aria-label="3D priestor bytu"></div>
+          <!-- This guided photo-tour uses the original high-res architectural renders.
+               These are NOT 360-degree images or replacements for the realtime 3D geometry. -->
+          <section id="photoreal-host" class="photoreal-host" aria-label="Fotorealistické zábery miestností" hidden>
+            <div class="photoreal-main">
+              <img id="photoreal-image" class="photoreal-image"
+                   src="./renders/byt06-living-hd.webp" width="1520" height="968"
+                   alt="Fotorealistická vizualizácia obývačky" decoding="async" fetchpriority="high">
+              <div class="photoreal-top">
+                <span class="photoreal-badge">Premium archviz · foto</span>
+                <span class="photoreal-counter" id="photoreal-number">01 / 11</span>
+                <button id="photoreal-close" class="photoreal-close" type="button" title="Späť na 3D prehliadku">Zavrieť foto</button>
+              </div>
+              <div class="photoreal-arrows" role="group" aria-label="Nasledujúca alebo predchádzajúca miestnosť">
+                <button id="photoreal-prev" class="photoreal-arrow" type="button" aria-label="Predchádzajúci záber">‹</button>
+                <button id="photoreal-next" class="photoreal-arrow" type="button" aria-label="Nasledujúci záber">›</button>
+              </div>
+              <div class="photoreal-headline" aria-live="polite">
+                <p class="photoreal-kicker">Architektonická vizualizácia bytu 06</p>
+                <h2 id="photoreal-title">Obývačka</h2>
+                <p id="photoreal-subtitle">Svetlo, textílie a pohodlné sedenie</p>
+              </div>
+            </div>
+            <div class="photoreal-footer">
+              <nav id="photoreal-strip" class="photoreal-strip" aria-label="Zábery jednotlivých miestností"></nav>
+              <div class="photoreal-footer-line">
+                <span class="photoreal-note">Vopred vyrenderované obrázky, nie živé 3D. Na voľný pohyb otvor interaktívnu prehliadku.</span>
+                <div class="photoreal-actions">
+                  <button id="photoreal-fullscreen" class="photoreal-fullscreen" type="button">Celá obrazovka</button>
+                  <button id="photoreal-enter-3d" class="photoreal-enter-3d" type="button">Prejsť sem v 3D</button>
+                </div>
+              </div>
+            </div>
+          </section>
           <div id="plan-host" class="plan-host" aria-label="Kótovaný pôdorys bytu" hidden></div>
           <div id="compare-host" class="compare-host" aria-label="Porovnanie dvoch návrhov" hidden>
             <figure class="compare-frame">
@@ -407,6 +443,7 @@
       <div class="help-heading"><h2 id="help-title">Ovládanie</h2><button class="button icon-button" id="help-close" type="button" aria-label="Zavrieť"><svg><use href="#i-close"/></svg></button></div>
       <dl class="help-list">
         <div><dt>Prehliadka</dt><dd>Pohybuj sa klávesmi WASD alebo šípkami. Potiahnutím v scéne otočíš pohľad. Na mobile použi šípky na obrazovke.</dd></div>
+        <div><dt>Fotorealistická prehliadka</dt><dd>Prepínaj vysokokvalitné architektonické obrázky a vstúp priamo do zodpovedajúcej miestnosti v skutočnej 3D prehliadke. Fotorealistické obrázky sú vopred vyrenderované, nie živá 3D scéna.</dd></div>
         <div><dt>Pohľad zhora</dt><dd>Potiahnutím otočíš 3D model. Kolieskom myši alebo tlačidlami + a − zmeníš priblíženie.</dd></div>
         <div><dt>2D pôdorys</dt><dd>Pozri si dispozíciu bytu č. 6, výmeru miestností a balkón. V pôdoryse sa dá merať pomocou pravítka.</dd></div>
         <div><dt>Porovnanie a fotogaléria</dt><dd>Porovnaj návrhy z rovnakej pozície. Z obrázkov v galérii môžeš prejsť do miestnosti v 3D.</dd></div>
@@ -418,6 +455,7 @@
     </div>
   </div>
 
+  <script type="module" src="./photo-tour.mjs"></script>
   <script type="module" src="./app.mjs"></script>
 </body>
 </html>
