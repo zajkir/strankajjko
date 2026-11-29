@@ -932,8 +932,12 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
         const v = point.z / half[2];
         const domain = Math.max(0, 1 - u * u) * Math.max(0, 1 - v * v);
         const pad = point.y / half[1];
-        const wrinkles = 0.0027 * Math.sin(u * 9 + v * 21 + phase) * Math.sin(v * 4 + phase);
-        point.y += pad * (wrinkles - depression * domain * Math.max(0, pad));
+        // Sculpt a slightly irregular inflated core with tension creases.
+        const seams = Math.pow(Math.abs(v), 3.2) + Math.pow(Math.abs(u), 3.0);
+        const wrinkles = 0.0051 * Math.sin(u * 11 + v * 23 + phase) *
+          Math.sin(v * 5.2 + phase) * Math.min(1, seams);
+        point.y += pad * (0.009 * Math.pow(domain, 0.72) + wrinkles -
+          depression * domain * Math.max(0, pad));
         position.setXYZ(i, point.x, point.y, point.z);
       }
       geometry.computeVertexNormals();
@@ -966,7 +970,7 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
         y + 0.002 * Math.sin(azimuth * 3), z + Math.sign(s) * Math.abs(s) ** 0.25 * length / 2));
     }
     const curve = new THREE.CatmullRomCurve3(path, true);
-    put(new THREE.TubeGeometry(curve, 48, 0.0018, 5, true), piping, 0, 0, 0, group, false, false);
+    put(new THREE.TubeGeometry(curve, 48, 0.0031, 7, true), piping, 0, 0, 0, group, false, false);
   }
 
   function drapedThrow(front, startZ, group) {
@@ -1093,7 +1097,15 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   horizontalShape(0.748, 0.852, 0.093, coffeeStoneTop, 2.016, 0.405, 4.824, coffeeChoices.stone, 0.14);
   horizontalShape(0.358, 0.487, 0.358, travertine, 2.016, 0.177, 4.824, coffeeChoices.stone, 0.093);
 
-  const curtains = standard(0xd9c9ad, 0.91, { map: weaveTexture, side: THREE.DoubleSide });
+  const curtains = new THREE.MeshPhysicalMaterial({
+    color: 0xcfbaa2,
+    map: materials.fabric.map,
+    normalMap: materials.fabric.normalMap,
+    normalScale: new THREE.Vector2(0.27, 0.27),
+    roughnessMap: materials.fabric.roughnessMap,
+    roughness: 0.99, sheen: 0.77, sheenColor: 0xe9dac6,
+    sheenRoughness: 0.86, side: THREE.DoubleSide,
+  });
   function curtain(x, width, z, height, phases) {
     function curtainGeometry(columns, rows) {
       const geom = new THREE.PlaneGeometry(1, 1, columns, rows);
@@ -1106,14 +1118,24 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
             j * (columns + 1) + i,
             x + t * width + Math.sin(v * 4 + phases) * 0.025 * v,
             2.52 - v * height + 0.013 * Math.sin(t * 30) * v ** 6,
-            z + (0.031 + 0.027 * v) * Math.sin(t * 41 + phases + v * 0.8),
+            // Broad gravity-driven pleats, not narrow computer-generated stripes.
+            z + (0.045 + 0.038 * v) * Math.sin(t * Math.PI * 6.2 + phases + v * 0.45)
+              + 0.004 * Math.sin(t * 94 + phases) * (0.25 + 0.75 * v),
           );
         }
       }
       geom.computeVertexNormals();
       return geom;
     }
-    put(curtainGeometry(48, 20), curtains, 0, 0, 0, wallDecor, false, curtainGeometry(36, 7));
+    put(curtainGeometry(48, 20), curtains, 0, 0, 0, wallDecor, false, curtainGeometry(20, 7));
+    // Weighted sewn hem follows the lower edge of the drape.
+    const hem = [];
+    for (let i = 0; i <= 28; i++) {
+      const t = i / 28;
+      hem.push([x + t * width + Math.sin(4 + phases) * 0.025,
+        0.058, z + 0.083 * Math.sin(t * Math.PI * 6.2 + phases + 0.45)]);
+    }
+    branch(hem, 0.0065, curtains, wallDecor, false);
   }
   curtain(0.654, 0.465, 0.145, 2.473, 0);
   curtain(3.074, 0.465, 0.145, 2.473, 1.6);
