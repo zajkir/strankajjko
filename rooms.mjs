@@ -1,5 +1,5 @@
 import { bathTubWall } from './plan.mjs';
-import { mountRealAsset } from './real-furniture.mjs?rev=9f4f99e';
+import { mountRealAsset } from './real-furniture.mjs?rev=wc-chair-fix-20261129';
 
 export function furnishRooms(ctx) {
   const kit = makeRoomKit(ctx);
