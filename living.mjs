@@ -1696,7 +1696,9 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
 
   function setFurnitureModel(id, model) {
     const piece = furniture[id];
-    if (!Object.hasOwn(furniture, id) || !Object.hasOwn(piece.models, model)) return false;
+    if (!piece || !Object.hasOwn(piece.models, model)) return false;
+    // Keep original furniture visible until this option contains an actual GLB.
+    if (model === 'real' && !piece.choices.real?.children.length) return false;
     if (currentModels[id] === model) return true;
     currentModels[id] = model;
     positionFurniture(id);
