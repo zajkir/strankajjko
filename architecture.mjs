@@ -212,6 +212,10 @@ export function buildArchitecture(ctx) {
   function windowAt(axis, fixed, start, end, thickness, marker, fullHeight = false) {
     const low = fullHeight ? 0.055 : 0.75;
     const high = fullHeight ? 2.26 : 2.43;
+    // Traditional two-leaf bedroom casements replace the previous
+    // narrow, subdivided glazing. The balcony door remains separate.
+    const twoLeaf = (axis === 'z' && Math.abs(fixed - 10.225) < 0.05)
+      || (axis === 'x' && Math.abs(fixed + 4.260) < 0.05);
     const transom = 1.97;
     line(walls, axis, fixed, start, end, 0, low, thickness, wallFinish);
     line(walls, axis, fixed, start, end, high, height, thickness, wallFinish);
@@ -222,14 +226,32 @@ export function buildArchitecture(ctx) {
       line(walls, axis, fixed + 0.025, side, side + 0.054, low, high, 0.12, frame, false);
     }
     line(walls, axis, fixed + 0.025, start, end, high - 0.058, high, 0.12, frame, false);
-    line(walls, axis, fixed + 0.025, start, end, transom - 0.027, transom + 0.034, 0.11, frame, false);
-    const divisions = end - start > 1.95 ? 3 : 1;
+    if (!twoLeaf) line(walls, axis, fixed + 0.025, start, end, transom - 0.027, transom + 0.034, 0.11, frame, false);
+    const divisions = twoLeaf ? 2 : end - start > 1.95 ? 3 : 1;
     for (let i = 1; i < divisions; i++) {
       const at = start + (end - start) * i / divisions;
       line(walls, axis, fixed + 0.024, at - 0.024, at + 0.024, low, high, 0.123, frame, false);
       line(walls, axis, fixed - 0.041, at + 0.035, at + 0.050, 1.22, 1.34, 0.056, deepFrame, false);
     }
-    line(walls, axis, fixed + 0.064, start + 0.016, end - 0.016, low + 0.018, high - 0.018, 0.007, glass, false);
+    if (twoLeaf) {
+      const center = (start + end) / 2;
+      const half = (end - start) / 2;
+      for (const sash of [-1, 1]) {
+        const from = sash < 0 ? start + 0.030 : center + 0.014;
+        const to = sash < 0 ? center - 0.014 : end - 0.030;
+        line(walls, axis, fixed + 0.061, from, to, low + 0.035, high - 0.041, 0.008, glass, false);
+        line(walls, axis, fixed + 0.080, from, to, low + 0.018, low + 0.050, 0.070, frame, false);
+        line(walls, axis, fixed + 0.080, from, to, high - 0.063, high - 0.029, 0.070, frame, false);
+        for (const edge of [from, to - 0.025]) {
+          line(walls, axis, fixed + 0.080, edge, edge + 0.025, low + 0.036, high - 0.047, 0.070, frame, false);
+        }
+        const pull = center + (sash < 0 ? -0.045 : 0.045);
+        line(walls, axis, fixed + (marker === 'minus' ? -0.086 : 0.096),
+          pull - 0.007, pull + 0.007, 1.22, 1.36, 0.038, deepFrame, false);
+      }
+    } else {
+      line(walls, axis, fixed + 0.064, start + 0.016, end - 0.016, low + 0.018, high - 0.018, 0.007, glass, false);
+    }
     line(walls, axis, fixed + 0.022, start, end, low + 0.022, low + 0.038, 0.093, deepFrame, false);
     if (!fullHeight && axis === 'x' && end - start > 1.40) radiator(fixed + (marker === 'plus' ? 1 : -1) * thickness / 2, start, end, marker === 'plus' ? 1 : -1);
   }
