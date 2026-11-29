@@ -58,8 +58,8 @@ export function prepareRenderPipeline(THREE, renderer, scene, camera) {
     composer.setPixelRatio(1);
     drawScene = new RenderPass(scene, camera);
     ambientOcclusion = new GTAOPass(scene, camera, 1, 1);
-    ambientOcclusion.blendIntensity = 0.38;
-    ambientOcclusion.updateGtaoMaterial({ radius: 0.31, distanceFallOff: 0.92, thickness: 0.64, scale: 1.00, samples: 12 });
+    ambientOcclusion.blendIntensity = 0.51;
+    ambientOcclusion.updateGtaoMaterial({ radius: 0.37, distanceFallOff: 0.89, thickness: 0.68, scale: 1.01, samples: 12 });
     ambientOcclusion.updatePdMaterial({ radius: 5, samples: 7, lumaPhi: 8, depthPhi: 2.5, normalPhi: 5 });
     composer.addPass(drawScene);
     composer.addPass(ambientOcclusion);
