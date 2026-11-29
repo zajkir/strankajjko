@@ -9,7 +9,7 @@ export const zones = ['living', 'kitchen', 'bedroom', 'bathroom', 'wc', 'hall'];
 export const floorNames = { light: 'Svetlý dub', natural: 'Prírodný dub', smoked: 'Dymový dub' };
 export const bathNames = { sand: 'Pieskový kameň', wine: 'Bordová', navy: 'Polnočná modrá' };
 export const lightNames = { day: 'Denné', soft: 'Zamračené', evening: 'Večerné' };
-const key = 'byt-06-studio-v1';
+const key = 'byt-06-studio-v2';
 const enumValue = (value, choices, fallback) => Object.hasOwn(choices, value) ? value : fallback;
 const percent = (value, low, high, fallback) => Number.isFinite(value) ? Math.max(low, Math.min(high, Math.round(value))) : fallback;
 
@@ -48,14 +48,25 @@ export function normalizeStudio(value) {
 export function loadStudio() {
   try {
     const current = JSON.parse(localStorage.getItem(key));
-    const previousStudio = current ? null : JSON.parse(localStorage.getItem('byt-07-studio-v3'));
+    // One-time interior redesign: preserve all unrelated saved preferences,
+    // but retire stale kitchen materials and bathtub selections from v1.
+    const previousV1 = current ? null : JSON.parse(localStorage.getItem('byt-06-studio-v1'));
+    const previousStudio = current || previousV1 ? null : JSON.parse(localStorage.getItem('byt-07-studio-v3'));
     const previous = current || previousStudio ? null : JSON.parse(localStorage.getItem('byt-07-varianty-v2') ?? localStorage.getItem('byt-07-varianty-v1'));
-    const stored = current ?? previousStudio;
+    const stored = current ?? previousV1 ?? previousStudio;
+    const upgradedSettings = normalizeStudio(stored?.settings ?? previous);
+    if (!current && previousV1) {
+      for (const key of ['kitchenFronts', 'kitchenWorktop', 'kitchenBacksplash',
+        'kitchenHandles', 'kitchenAppliances', 'kitchenFaucet', 'kitchenSink']) {
+        delete upgradedSettings.details[key];
+      }
+      delete upgradedSettings.furnitureModels.tub;
+    }
     const saved = Array.isArray(stored?.saved) ? stored.saved.slice(0, 16).flatMap(entry => {
       if (!entry || typeof entry.id !== 'string' || typeof entry.name !== 'string') return [];
       return [{ id: entry.id.slice(0, 80), name: entry.name.trim().slice(0, 64), preferences: normalizeStudio(entry.preferences) }];
     }) : [];
-    return { settings: normalizeStudio(stored?.settings ?? previous), saved };
+    return { settings: upgradedSettings, saved };
   } catch {
     return { settings: normalizeStudio(), saved: [] };
   }
