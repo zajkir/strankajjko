@@ -63,7 +63,16 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   const rust = standard(0x945649, 0.8);
   const olive = standard(0x687151, 0.84);
   const oat = standard(0xb6a188, 0.8);
-  const diningSeat = oat.clone();
+  // Dining upholstery uses the *same woven PBR maps* as the sofa rather than
+  // a flat diffuse material. This makes fibres visible under close-up lighting.
+  const diningSeat = materials.fabric.clone();
+  diningSeat.color.set(0xb6a188);
+  diningSeat.sheen = 0.79;
+  diningSeat.sheenRoughness = 0.87;
+  diningSeat.roughness = 0.98;
+  const chairEdge = materials.fabric.clone();
+  chairEdge.color.set(0x857565);
+  chairEdge.roughness = 0.97;
   const fruit = standard(0x98734f, 0.70);
   const sageGlass = standard(0x656e4d, 0.36);
   const applianceLiner = standard(0xd5d7d0, 0.42);
@@ -582,19 +591,82 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
       0.068, diningWood, diningChoices.rounded);
   }
 
+  // Realistic sculpted chair backs. The fabric skin rolls forward near the
+  // edges instead of intersecting four rectangular boxes.
+  const chairShell = (() => {
+    function surface(offset, horizontal = 24, vertical = 18) {
+      const geo = new THREE.PlaneGeometry(0.466, 0.353, horizontal, vertical);
+      const p = geo.getAttribute('position');
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), y = p.getY(i);
+        const u = x / 0.233, v = y / 0.1765;
+        const sideCurl = Math.pow(Math.abs(u), 2.25);
+        // Rounded, tensioned textile with a lumbar dip and a rolled top edge.
+        const z = 0.020 - 0.058 * sideCurl +
+          0.012 * (1 - v * v) * (1 - u * u) +
+          0.014 * Math.pow(Math.abs(v), 3.5) + offset;
+        const bulge = 0.006 * (1 - u * u) * (1 - v * v);
+        p.setXYZ(i, x * (1 - 0.012 * (1 - v * v)), y + bulge, z);
+      }
+      geo.computeVertexNormals();
+      return geo;
+    }
+    return { front: surface(0), rear: surface(0.027, 18, 12) };
+  })();
+  const chairUpholsteryPiping = materials.fabric.clone();
+  chairUpholsteryPiping.color.set(0xe1cfb7);
+  chairUpholsteryPiping.roughness = 0.98;
   function diningChair(x, z, angle) {
     const chair = new THREE.Group();
+    chair.name = 'Čalúnená dizajnová stolička · zakrivená škrupina';
     chair.position.set(x, 0, z);
     chair.rotation.y = angle;
     diningSet.add(chair);
-    horizontalShape(0.43, 0.40, 0.078, diningSeat, 0, 0.46, 0, chair, 0.067);
-    const back = rounded(0.43, 0.205, 0.087, 0.057, diningSeat, 0, 0.697, 0.174, chair);
-    back.rotation.x = 0.13;
-    for (const side of [-1, 1]) {
-      branch([[side * 0.175, 0.025, -0.17], [side * 0.148, 0.249, -0.151], [side * 0.135, 0.437, -0.134]], 0.017, diningWood, chair);
-      branch([[side * 0.178, 0.023, 0.174], [side * 0.145, 0.43, 0.134], [side * 0.16, 0.672, 0.168]], 0.017, diningWood, chair);
+    // Under-seat timber shell and removable, sculpted upholstered seat.
+    horizontalShape(0.464, 0.423, 0.044, diningWood, 0, 0.422, -0.006, chair, 0.083);
+    softCushion([0.445, 0.094, 0.411], 0.046, diningSeat, 0, 0.477, -0.006,
+      chair, 0.004, x * 5 + z);
+    welt(0, 0.471, -0.006, 0.411, 0.368, chair);
+
+    // Curved shell with thin wooden rear, a soft front and contrasting edging.
+    put(chairShell.rear, diningWood, 0, 0.670, 0.174, chair, true);
+    const backSurface = put(chairShell.front, diningSeat, 0, 0.670, 0.158, chair, true);
+    backSurface.material.side = THREE.DoubleSide;
+    const topOutline = [];
+    const lowerOutline = [];
+    for (let i = 0; i <= 20; i++) {
+      const t = i / 20;
+      const u = 2 * t - 1;
+      const xx = (t - 0.5) * 0.446;
+      const curve = 0.020 - 0.058 * Math.pow(Math.abs(u), 2.25);
+      topOutline.push([xx, 0.846, 0.159 + curve + 0.008]);
+      lowerOutline.push([xx, 0.494, 0.159 + curve + 0.006]);
     }
+    branch(topOutline, 0.0036, chairUpholsteryPiping, chair, false);
+    branch(lowerOutline, 0.0024, chairUpholsteryPiping, chair, false);
+    for (const side of [-1, 1]) {
+      branch([[side * 0.221, 0.512, 0.127], [side * 0.228, 0.621, 0.122],
+        [side * 0.226, 0.736, 0.126], [side * 0.212, 0.834, 0.133]],
+      0.0029, chairUpholsteryPiping, chair, false);
+      // Tapered solid-oak legs with visible turned brass floor ferrules.
+      const frontX = side * 0.174, backX = side * 0.159;
+      branch([[frontX, 0.034, -0.177], [frontX * 0.92, 0.230, -0.157],
+        [side * 0.15, 0.443, -0.132]], 0.019, diningWood, chair);
+      branch([[backX * 1.12, 0.034, 0.188], [backX, 0.241, 0.173],
+        [side * 0.149, 0.583, 0.164]], 0.021, diningWood, chair);
+      for (const [y, zz] of [[0.031, -0.177], [0.031, 0.188]]) {
+        const xFoot = zz < 0 ? frontX : backX * 1.12;
+        cylinder(0.018, 0.015, 0.025, brass, xFoot, y, zz, chair, 14, false);
+        cylinder(0.018, 0.018, 0.008, gasket, xFoot, 0.013, zz, chair, 14, false);
+      }
+      // The side rail is a structural timber stretcher, not floating decoration.
+      branch([[side * 0.15, 0.372, -0.143], [side * 0.154, 0.363, 0.154]],
+        0.010, diningWood, chair);
+    }
+    branch([[-0.144, 0.299, -0.145], [0, 0.297, -0.148],
+      [0.144, 0.299, -0.145]], 0.010, diningWood, chair);
   }
+
   diningChair(0.436, 2.95, -Math.PI / 2 + 0.13);
   diningChair(1.80, 2.99, Math.PI / 2 - 0.15);
   diningChair(1.085, 3.53, 0.04);
@@ -707,7 +779,12 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
     fabric.needsUpdate = true;
   }
 
+  // Natural linen should scatter a broad warm highlight, not look like plastic.
+  fabric.sheen = 0.84;
+  fabric.sheenRoughness = 0.86;
+  fabric.roughness = 0.99;
   const sofaBase = fabric.clone();
+  sofaBase.sheen = 0.79;
   const piping = standard(0xcfc4b2, 0.87, { map: weaveTexture });
   const throwMat = standard(0x77785f, 0.99, { map: weaveTexture, side: THREE.DoubleSide });
 
@@ -808,10 +885,23 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
       const sizeZ = ordinary ? 0.703 : 0.756;
       softCushion([sizeX, 0.167, sizeZ], 0.073, fabric, centerX, 0.429, z, group, 0.019, z);
       welt(centerX, 0.416, z, sizeX - 0.006, sizeZ - 0.007, group);
+      // Double welt outlines a real removable cushion, rather than a monolithic sofa block.
+      welt(centerX, 0.505, z, sizeX - 0.028, sizeZ - 0.033, group);
+      // Very fine tension folds close to the front piping on each cushion.
+      for (const sign of [-1, 1]) {
+        branch([[centerX + sizeX * 0.35, 0.513, z + sign * sizeZ * 0.36],
+          [centerX + sizeX * 0.15, 0.515, z + sign * sizeZ * 0.37],
+          [centerX - sizeX * 0.03, 0.512, z + sign * sizeZ * 0.38]],
+        0.0015, piping, group, false);
+      }
       if (ordinary || index === 0) {
         const pillow = softCushion([0.211, ordinary ? 0.376 : 0.325, sizeZ - 0.039], 0.096,
           fabric, 0.405, 0.605, z - 0.012, group, 0.002, z * 1.12);
         pillow.rotation.z = -0.213 + index * 0.024;
+        // Discrete upholstery seam along the top of the segmented backrest.
+        branch([[0.319, 0.781, z - sizeZ * 0.39],
+          [0.329, 0.796, z], [0.313, 0.777, z + sizeZ * 0.39]],
+          0.0027, piping, group, false);
       }
     }
     const arm = (z, high) => softCushion([ordinary ? 0.81 : 0.99, high, 0.19], 0.084,
@@ -823,6 +913,15 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
     for (const [z, cover, rotation] of pillows) {
       const pillow = softCushion([0.156, 0.368, 0.40], 0.073, cover, 0.536, 0.672, z, group, -0.014, z);
       pillow.rotation.set(rotation, -0.05, -0.28);
+    }
+    // Narrow plinth and seam under the upholstery visually separate the sofa
+    // from the floor instead of leaving a featureless oversized volume.
+    finishedPanel(0.115, 0.069, length - 0.052, 0.012, furnitureWood,
+      ordinary ? 0.635 : 0.70, 0.094, midZ, group, false);
+    for (const seamX of [ordinary ? 0.29 : 0.34, ordinary ? 1.04 : 1.10]) {
+      branch([[seamX, 0.263, midZ - length * 0.46],
+        [seamX, 0.266, midZ], [seamX, 0.263, midZ + length * 0.46]],
+        0.0025, piping, group, false);
     }
     for (const z of [midZ - length * 0.39, midZ + length * 0.39]) {
       for (const x of [0.34, 0.914]) cylinder(0.026, 0.023, 0.054, metal, x, 0.053, z, group, 16, false);
