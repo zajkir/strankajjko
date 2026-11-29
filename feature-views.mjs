@@ -28,7 +28,9 @@ export const featureViews = {
       eye: 1.453, target: [6.172, 0.988, 2.962], fov: 59 },
   ],
   wc: [
-    { id: 'wc-ceramic', label: 'Keramika a zrkadlo', x: 6.67, z: 0.54,
-      eye: 1.36, target: [6.86, 0.97, -0.07], fov: 42 },
+    { id: 'wc-vanity', label: 'Závesné umývadlo · detail', x: 6.53, z: 0.39,
+      eye: 1.24, target: [6.861, 0.86, -0.082], fov: 43 },
+    { id: 'wc-ceramic', label: 'WC misa', x: 6.67, z: 0.54,
+      eye: 1.36, target: [6.696, 0.60, 1.093], fov: 44 },
   ],
 };
