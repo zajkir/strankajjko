@@ -1328,3 +1328,25 @@ body[data-mode="gallery"] .stage { height: auto; min-height: 0; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Small, nonblocking status for CC0 models loaded into the actual WebGL scene. */
+.real-model-status {
+  position: absolute;
+  z-index: 11;
+  top: 65px;
+  left: 16px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(36, 32, 29, .78);
+  border: 1px solid rgba(232, 206, 175, .3);
+  color: #f8eddc;
+  font: 750 11px/1.4 system-ui, sans-serif;
+  pointer-events: none;
+  backdrop-filter: blur(8px);
+  box-shadow: 0 2px 12px rgba(0,0,0,.12);
+}
+.real-model-status.asset-warning { border-color: rgba(246,184,130,.65); }
+.real-model-status.asset-done { border-color: rgba(174,223,187,.40); }
+@media (max-width: 650px) {
+  .real-model-status { top: 52px; left: 9px; font-size: 10px; }
+}

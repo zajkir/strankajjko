@@ -1,3 +1,5 @@
+import { mountRealAsset } from './real-furniture.mjs';
+
 export function furnishLiving({ THREE, scene, materials, block, lamp, interactive, invalidate }) {
   const room = new THREE.Group();
   room.name = 'Zariadenie obývačky a kuchyne';
@@ -25,9 +27,9 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   const fridgeInterior = new THREE.Group();
   const fridgeDoorInterior = new THREE.Group();
   const makeChoices = keys => Object.fromEntries(keys.map(key => [key, new THREE.Group()]));
-  const sofaChoices = makeChoices(['sectional', 'linear', 'lounge']);
-  const diningChoices = makeChoices(['oval', 'round', 'rounded']);
-  const coffeeChoices = makeChoices(['nesting', 'oval', 'stone']);
+  const sofaChoices = makeChoices(['sectional', 'linear', 'lounge', 'real']);
+  const diningChoices = makeChoices(['oval', 'round', 'rounded', 'real']);
+  const coffeeChoices = makeChoices(['nesting', 'oval', 'stone', 'real']);
   const nestingTops = makeChoices(['quiet', 'atelier', 'botanical']);
 
   const standard = (color, roughness = 0.65, options = {}) =>
@@ -394,6 +396,7 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   for (let index = 0; index < 12; index++) {
     box(0.004, 0.004, 0.026, gasket, 0.014, 0.164, (index - 5.5) * 0.037, oven, false);
   }
+  const hobOriginalStart = westRun.children.length;
   finishedPanel(0.462, 0.008, 0.550, 0.0016, hobGlass, westX + 0.058, 0.918, 1.506);
   for (const [x, z, radius] of [[0.488, 1.378, 0.078], [0.691, 1.383, 0.067], [0.491, 1.625, 0.082], [0.693, 1.625, 0.074]]) {
     const ring = put(new THREE.RingGeometry(radius - 0.0011, radius, 36), burnerMarks, x, 0.9225, z, westRun, false);
@@ -407,6 +410,19 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
     box(0.009, 0.0004, 0.0015, burnerMarks, 0.795, 0.9225, z, westRun, false);
     if (index % 2 === 0) box(0.0015, 0.0004, 0.009, burnerMarks, 0.795, 0.9225, z, westRun, false);
   }
+
+  const hobOriginals = westRun.children.slice(hobOriginalStart);
+  // Original appliance meshes remain in place if the remote GLB fails.
+  void mountRealAsset(THREE, {
+    key: 'oven', parent: westRun, position: [westX + 0.296, 0.16, 1.506],
+    size: [0.58, 0.59, 0.57], yaw: -Math.PI / 2, priority: true,
+    onReady() { oven.visible = false; invalidate?.(); },
+  });
+  void mountRealAsset(THREE, {
+    key: 'hob', parent: westRun, position: [westX + 0.058, 0.895, 1.506],
+    size: [0.455, 0.042, 0.540], yaw: Math.PI / 2, priority: true,
+    onReady() { hobOriginals.forEach(object => { object.visible = false; }); invalidate?.(); },
+  });
 
   // Prepojenie pracovných dosiek v odskoku a vysoká skrinka na južnej strane.
   defaultHost = kitchen;
@@ -1555,6 +1571,7 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
         sectional: { label: 'Mäkká rohová sedačka', bounds: [[0.086, 3.77, 1.19, 6.20], [1.16, 5.33, 1.39, 6.17]], dimensions: [2.04, 1.07, 0.90] },
         linear: { label: 'Rovná trojmiestna', bounds: [[0.086, 3.77, 1.171, 6.20]], dimensions: [2.04, 0.89, 0.90] },
         lounge: { label: 'Oblá leňoška', bounds: [[0.135, 3.997, 1.259, 6.004]], dimensions: [1.74, 0.93, 0.90] },
+        real: { label: 'Skutočný GLB model čalúnenej sedačky', bounds: [[0.115, 3.86, 1.195, 6.10]], dimensions: [2.05, 0.92, 0.88] },
       },
       options: { wall: 'Pri stene', window: 'Pri okne', open: 'Voľne v priestore' },
       layouts: {
@@ -1571,6 +1588,7 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
         oval: { label: 'Oválny s centrálnou nohou', bounds: [[0.652, 2.471, 1.548, 3.509]], dimensions: [0.72, 0.85, 0.78] },
         round: { label: 'Okrúhly s kamenným podstavcom', bounds: [[0.663, 2.561, 1.537, 3.419]], dimensions: [0.70, 0.70, 0.78] },
         rounded: { label: 'Obdĺžnik so zaoblenými rohmi', bounds: [[0.637, 2.467, 1.564, 3.514]], dimensions: [0.74, 0.85, 0.78] },
+        real: { label: 'Skutočný GLB dubový stôl', bounds: [[0.632, 2.45, 1.566, 3.53]], dimensions: [0.92, 1.08, 0.76] },
       },
       options: { alcove: 'Pri stene', across: 'Otočený o 90°', social: 'Posunutý do priestoru' },
       layouts: {
@@ -1586,6 +1604,7 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
         nesting: { label: 'Dvojica zasúvacích stolíkov', bounds: [[1.634, 4.16, 2.456, 5.17], [1.576, 5.101, 2.271, 5.723]], dimensions: [0.71, 1.23, 0.45] },
         oval: { label: 'Oválny drevený stolík', bounds: [[1.622, 4.333, 2.410, 5.307]], dimensions: [0.64, 0.77, 0.45] },
         stone: { label: 'Vápencový stolík', bounds: [[1.639, 4.396, 2.393, 5.252]], dimensions: [0.61, 0.68, 0.45] },
+        real: { label: 'Skutočný GLB konferenčný stolík', bounds: [[1.64, 4.56, 2.39, 5.43]], dimensions: [0.74, 0.87, 0.43] },
       },
       options: { center: 'V strede zóny', offset: 'Ďalej od sedačky', compact: 'Bližšie k sebe' },
       layouts: {
@@ -1677,7 +1696,9 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
 
   function setFurnitureModel(id, model) {
     const piece = furniture[id];
-    if (!Object.hasOwn(furniture, id) || !Object.hasOwn(piece.models, model)) return false;
+    if (!piece || !Object.hasOwn(piece.models, model)) return false;
+    // Keep original furniture visible until this option contains an actual GLB.
+    if (model === 'real' && !piece.choices.real?.children.length) return false;
     if (currentModels[id] === model) return true;
     currentModels[id] = model;
     positionFurniture(id);
@@ -1694,6 +1715,46 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
     if (id === 'sofa') positionFurniture('coffee');
     invalidate?.();
     return true;
+  }
+
+  // Put new meshes in the very same movable/rotatable furniture pivots, not
+  // in absolute world coordinates. This keeps scene variants and collisions.
+  void mountRealAsset(THREE, {
+    key: 'sofa', parent: sofaChoices.real, position: [0.65, 0.006, 4.99],
+    size: [1.06, 0.84, 2.20], yaw: Math.PI / 2, priority: true,
+    onReady() { setFurnitureModel('sofa', 'real'); },
+  });
+  void mountRealAsset(THREE, {
+    key: 'diningTable', parent: diningChoices.real, position: [0, 0, 0],
+    size: [0.88, 0.76, 1.02], yaw: Math.PI / 2,
+    onReady() { setFurnitureModel('dining', 'real'); },
+  });
+  void mountRealAsset(THREE, {
+    key: 'coffeeTable', parent: coffeeChoices.real, position: [2.05, 0.004, 4.99],
+    size: [0.73, 0.42, 0.78], yaw: 0,
+    onReady() { setFurnitureModel('coffee', 'real'); },
+  });
+  // Clone one GLB for all four chair positions (one download and shared
+  // geometries/textures). Only remove the procedural set once every replacement
+  // is available, to avoid an empty dining area on network failures.
+  const oldDiningChairs = diningSet.children.filter(child =>
+    child.name.startsWith('Čalúnená dizajnová stolička'));
+  const newDiningChairs = new THREE.Group();
+  newDiningChairs.name = 'Dubové stoličky GLB (CC0)';
+  diningSet.add(newDiningChairs);
+  if (oldDiningChairs.length) {
+    Promise.all(oldDiningChairs.map(chair => mountRealAsset(THREE, {
+      key: 'diningChair', parent: newDiningChairs,
+      position: [chair.position.x, chair.position.y, chair.position.z],
+      size: [0.46, 0.81, 0.47], yaw: chair.rotation.y,
+    }))).then(chairs => {
+      if (chairs.every(Boolean)) {
+        oldDiningChairs.forEach(chair => { chair.visible = false; });
+        invalidate?.();
+      } else {
+        newDiningChairs.visible = false; // consistent fallback
+      }
+    });
   }
 
   const doors = [...movingDoors.values()];
