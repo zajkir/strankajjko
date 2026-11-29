@@ -83,6 +83,11 @@ export function displayPlan({
     const ultra = preference === 'ultra' && !device.software && !device.constrained;
     if (!device.software) ratioTarget = moving ? Math.max(ultra ? 1.30 : 1.25, ratioTarget) : ultra ? 2.35 : 2.0;
     pixels *= moving ? (ultra ? 1.22 : 1.20) : (ultra ? 1.65 : 1.35);
+    if (ultra && !moving && !device.coarse) {
+      // Slightly fewer supersampling pixels make room for GTAO, which contributes
+      // more to realism than extra raster pixels at typical monitor sizes.
+      pixels = Math.min(pixels, 6_900_000);
+    }
   }
   if (moving && level) {
     const scale = MOTION_LEVELS[level];
@@ -113,6 +118,6 @@ export function displayPlan({
   const geometryTier = (preference === 'high' || preference === 'ultra') && device.software ? 'auto' : preference;
   const postProcess = !moving && !economicalLighting &&
     (preference === 'ultra' || preference === 'high' || (!device.coarse && !device.constrained && preference === 'auto')) &&
-    pixelWidth * pixelHeight <= (preference === 'ultra' ? 5_200_000 : preference === 'high' ? 3_500_000 : 2_400_000);
+    pixelWidth * pixelHeight <= (preference === 'ultra' ? 7_000_000 : preference === 'high' ? 3_500_000 : 2_400_000);
   return { ratio, pixelWidth, pixelHeight, lightingTier, geometryTier, postProcess };
 }
