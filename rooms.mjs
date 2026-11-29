@@ -5,6 +5,7 @@ export function furnishRooms(ctx) {
   kit.inZone('hall', () => makeHall(kit));
   kit.inZone('wc', () => makeWC(kit));
   kit.setDesign('quiet', 'all', { notify: false });
+  kit.batchRooms();
   return {
     setOverview: kit.setOverview,
     setDesign: kit.setDesign,
@@ -24,7 +25,10 @@ export function furnishRooms(ctx) {
 function makeRoomKit({ THREE, scene, materials, block, lamp, bathSwap, invalidate, interactive }) {
   const geometryCache = new Map();
   const liteGeometry = new WeakMap();
-  const adjustableMeshes = [];
+  const adjustableMeshes = new Map();
+  const roomGroups = [];
+  const exactMeshes = new WeakSet();
+  const detailOwners = new WeakMap();
   const mirrorReleases = [];
   const orb = new THREE.SphereGeometry(1, 20, 12);
   const orbLite = () => new THREE.SphereGeometry(1, 12, 8);
@@ -39,12 +43,22 @@ function makeRoomKit({ THREE, scene, materials, block, lamp, bathSwap, invalidat
   let storageOpen = false;
   let storageProgress = 0;
   let reflectionVersion = 0;
+  let materialGroupCount = 0;
   let reflectionQuality = 'auto';
   let mirrorMotion = false;
 
   function inZone(name, construct) {
     zone = name;
+    const first = scene.children.length;
     construct();
+    const room = collect(first);
+    room.name = name;
+    roomGroups.push(room);
+  }
+
+  function registerBathSwap(object, ...finishes) {
+    exactMeshes.add(object);
+    bathSwap?.(object, ...finishes);
   }
 
   function onDesign(update) {
@@ -72,6 +86,7 @@ function makeRoomKit({ THREE, scene, materials, block, lamp, bathSwap, invalidat
   }
 
   function designOnly(object, design) {
+    exactMeshes.add(object);
     onDesign(selected => { object.visible = selected === design; });
     return object;
   }
@@ -107,8 +122,7 @@ function makeRoomKit({ THREE, scene, materials, block, lamp, bathSwap, invalidat
     const next = tier === 'high' || tier === 'lite' ? tier : 'auto';
     if (next === reflectionQuality) return;
     reflectionQuality = next;
-    for (const entry of adjustableMeshes) {
-      const { object, geometry, alternative } = entry;
+    for (const [object, { geometry, alternative }] of adjustableMeshes) {
       if (next === 'lite') alternative.instance ??= alternative.create();
       object.geometry = next === 'lite' ? alternative.instance : geometry;
     }
@@ -144,6 +158,7 @@ function makeRoomKit({ THREE, scene, materials, block, lamp, bathSwap, invalidat
 
   function modelSet(defaultModel, variants) {
     const choices = variants.map(([id, label, parts]) => ({ id, label, parts }));
+    for (const { parts } of choices) parts.forEach(part => exactMeshes.add(part));
     let active = defaultModel;
     function apply(id) {
       if (!choices.some(choice => choice.id === id)) return false;
@@ -197,8 +212,12 @@ function makeRoomKit({ THREE, scene, materials, block, lamp, bathSwap, invalidat
 
   function detailMaterial(key, roots, sourceMaterials, finishes) {
     const records = new Map();
+    const owner = { id: ++materialGroupCount, records };
     for (const root of roots) root.traverse(object => {
-      if (object.isMesh && sourceMaterials.includes(object.material)) records.set(object, object.material);
+      if (!object.isMesh || !sourceMaterials.includes(object.material)) return;
+      if (detailOwners.has(object) && detailOwners.get(object) !== owner) exactMeshes.add(object);
+      detailOwners.set(object, owner);
+      records.set(object, object.material);
     });
     detail(key, choice => {
       let changed = false;
@@ -266,7 +285,53 @@ function makeRoomKit({ THREE, scene, materials, block, lamp, bathSwap, invalidat
 
   function adjustGeometry(object, geometry) {
     const alternative = liteGeometry.get(geometry);
-    if (alternative) adjustableMeshes.push({ object, geometry, alternative });
+    if (alternative) adjustableMeshes.set(object, { geometry, alternative });
+  }
+
+  function batchRooms() {
+    function batchChildren(parent) {
+      for (const child of parent.children) {
+        if (child.children.length) batchChildren(child);
+      }
+      const sets = new Map();
+      for (const object of parent.children) {
+        if (!canBatchRoomMesh(object) || exactMeshes.has(object)) continue;
+        const detail = detailOwners.get(object);
+        const key = [object.material.id, detail?.id ?? 0, object.castShadow,
+          object.receiveShadow, wallAccessories.has(object), object.renderOrder].join('/');
+        if (!sets.has(key)) sets.set(key, []);
+        sets.get(key).push(object);
+      }
+      for (const objects of sets.values()) {
+        if (objects.length < 2) continue;
+        const sources = objects.map(object => {
+          object.updateMatrix();
+          return {
+            transform: object.matrix.clone(),
+            geometry: object.geometry,
+            alternative: adjustableMeshes.get(object)?.alternative,
+          };
+        });
+        const first = objects[0];
+        const geometry = mergeRoomGeometry(THREE, sources, false);
+        if (sources.some(source => source.alternative)) {
+          const alternative = { create: () => mergeRoomGeometry(THREE, sources, true) };
+          adjustableMeshes.set(first, { geometry, alternative });
+        }
+        first.geometry = geometry;
+        first.position.set(0, 0, 0);
+        first.rotation.set(0, 0, 0);
+        first.scale.set(1, 1, 1);
+        const detail = detailOwners.get(first);
+        for (const source of objects.slice(1)) {
+          adjustableMeshes.delete(source);
+          wallAccessories.delete(source);
+          detail?.records.delete(source);
+          parent.remove(source);
+        }
+      }
+    }
+    for (const room of roomGroups) batchChildren(room);
   }
 
   function mesh(geometry, finish, x, y, z, parent = scene) {
@@ -341,15 +406,67 @@ function makeRoomKit({ THREE, scene, materials, block, lamp, bathSwap, invalidat
   }
 
   return {
-    THREE, scene, materials, block, bathSwap, material, mesh, box, boxGeometry,
+    THREE, scene, materials, block, bathSwap: registerBathSwap, material, mesh, box, boxGeometry,
     cylinder, sphere, tube, copies, light, hideInOverview, setOverview, setDesign, designFinish, designOnly,
     inZone, onDesign, interactive, setStorage, toggleStorage, storageAnimations, tick,
     getStorageOpen: () => storageOpen,
     setReflectionQuality, setReflectionMotion, refreshReflections, collect, mirrorReleases,
     movableBlock, describeFurniture, getFurniture, setFurniture, modelSet, setFurnitureModel,
-    applyDetails, detail, detailMaterial, caseFinishes, metalFinishes, textileFinishes,
+    applyDetails, detail, detailMaterial, caseFinishes, metalFinishes, textileFinishes, batchRooms,
+    keepSeparate: object => exactMeshes.add(object),
     getReflectionState: () => [reflectionVersion, reflectionQuality, mirrorMotion]
   };
+}
+
+function canBatchRoomMesh(object) {
+  if (!object.isMesh || object.isInstancedMesh || object.isSkinnedMesh || !object.visible ||
+    object.children.length || object.material.transparent || Array.isArray(object.material) ||
+    Object.hasOwn(object, 'onBeforeRender') || Object.hasOwn(object, 'onAfterRender') ||
+    Object.keys(object.userData).length) return false;
+  const { position, normal, uv } = object.geometry.attributes;
+  return Boolean(position && normal && uv && Object.keys(object.geometry.attributes).length === 3 &&
+    object.geometry.drawRange.count === Infinity && Object.keys(object.geometry.morphAttributes).length === 0);
+}
+
+function mergeRoomGeometry(THREE, sources, lite) {
+  let vertexCount = 0;
+  let indexCount = 0;
+  const parts = sources.map(({ transform, geometry, alternative }) => {
+    if (lite && alternative) geometry = alternative.instance ??= alternative.create();
+    vertexCount += geometry.attributes.position.count;
+    indexCount += geometry.index?.count ?? geometry.attributes.position.count;
+    return { transform, geometry };
+  });
+  const positions = new Float32Array(vertexCount * 3);
+  const normals = new Float32Array(vertexCount * 3);
+  const uv = new Float32Array(vertexCount * 2);
+  const indices = vertexCount > 65535 ? new Uint32Array(indexCount) : new Uint16Array(indexCount);
+  const vector = new THREE.Vector3();
+  const normalTransform = new THREE.Matrix3();
+  let firstVertex = 0;
+  let firstIndex = 0;
+  for (const { transform, geometry } of parts) {
+    const { position, normal, uv: sourceUv } = geometry.attributes;
+    normalTransform.getNormalMatrix(transform);
+    for (let i = 0; i < position.count; i++) {
+      const destination = firstVertex + i;
+      vector.fromBufferAttribute(position, i).applyMatrix4(transform).toArray(positions, destination * 3);
+      vector.fromBufferAttribute(normal, i).applyNormalMatrix(normalTransform).toArray(normals, destination * 3);
+      uv[destination * 2] = sourceUv.getX(i);
+      uv[destination * 2 + 1] = sourceUv.getY(i);
+    }
+    const count = geometry.index?.count ?? position.count;
+    for (let i = 0; i < count; i++) {
+      indices[firstIndex++] = firstVertex + (geometry.index ? geometry.index.getX(i) : i);
+    }
+    firstVertex += position.count;
+  }
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  merged.setIndex(new THREE.BufferAttribute(indices, 1));
+  return merged;
 }
 
 function roundedGeometry(THREE, w, h, d, radius, detail = 'standard') {
@@ -522,10 +639,7 @@ function makeBedroom(kit) {
   const tobaccoHead = saddle.clone();
   tobaccoHead.color.set(0x9d6849);
   const headFinishes = { 'ivory-linen': ivoryHead, 'natural-oak': naturalHead, tobacco: tobaccoHead };
-  const headMeshes = new Map();
-  for (const head of Object.values(heads)) head.traverse(object => {
-    if (object.isMesh) headMeshes.set(object, object.material);
-  });
+  kit.detailMaterial('bedHeadboard', Object.values(heads), [headboard, oakPanel, oak, saddle], headFinishes);
   kit.detail('bedHeadboard', choice => {
     const selected = Object.hasOwn(headChoices, choice) ? headChoices[choice] : bedModels.current();
     let changed = false;
@@ -533,12 +647,6 @@ function makeBedroom(kit) {
       const visible = id === selected;
       if (group.visible === visible) continue;
       group.visible = visible;
-      changed = true;
-    }
-    for (const [object, original] of headMeshes) {
-      const finish = Object.hasOwn(headFinishes, choice) ? headFinishes[choice] : original;
-      if (object.material === finish) continue;
-      object.material = finish;
       changed = true;
     }
     return changed;
@@ -1731,6 +1839,7 @@ function makeHall(kit) {
   }
   const removableSeat = box(boucle, x, 0.473, z + 0.006, 0.839, 0.052, 0.285, 0.024);
   removableSeat.visible = false;
+  kit.keepSeparate(removableSeat);
   const open = collect(openStart);
 
   const finsStart = scene.children.length;

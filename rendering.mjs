@@ -3,6 +3,46 @@ import { RenderPass } from './vendor/post/postprocessing/RenderPass.js';
 import { GTAOPass } from './vendor/post/postprocessing/GTAOPass.js';
 import { OutputPass } from './vendor/post/postprocessing/OutputPass.js';
 
+export function prepareMotionMaterials(THREE, world) {
+  const cache = new WeakMap();
+  const swapped = [];
+
+  function simpler(source) {
+    let material = cache.get(source);
+    if (!material) {
+      material = new THREE.MeshLambertMaterial({
+        side: source.side, vertexColors: source.vertexColors, flatShading: source.flatShading,
+        toneMapped: source.toneMapped, fog: source.fog,
+      });
+      cache.set(source, material);
+    }
+    const mapChanged = Boolean(material.map) !== Boolean(source.map);
+    material.map = source.map;
+    material.color.copy(source.color);
+    material.emissive.copy(source.emissive);
+    material.emissiveIntensity = source.emissiveIntensity;
+    if (mapChanged) material.needsUpdate = true;
+    return material;
+  }
+
+  return function renderSimplified(draw) {
+    try {
+      world.traverseVisible(mesh => {
+        const source = mesh.material;
+        if (!mesh.isMesh || !source?.isMeshStandardMaterial || source.transparent || source.alphaTest > 0 ||
+            source.metalness > 0.48 || source.transmission > 0 || source.emissiveMap) return;
+        const material = simpler(source);
+        swapped.push(mesh, source);
+        mesh.material = material;
+      });
+      draw();
+    } finally {
+      for (let index = 0; index < swapped.length; index += 2) swapped[index].material = swapped[index + 1];
+      swapped.length = 0;
+    }
+  };
+}
+
 export function prepareRenderPipeline(THREE, renderer, scene, camera) {
   let composer;
   let drawScene;

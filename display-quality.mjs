@@ -1,18 +1,18 @@
 // Keep the canvas sampling budget separate from material, lighting and postprocessing costs.
 const SOFTWARE_RENDERER = /swiftshader|llvmpipe|softpipe|swrast|software|basic render|microsoft warp/i;
 const DESKTOP = Object.freeze({
-  stillRatio: 1.80, motionRatio: 1.35,
-  stillPixels: 6_200_000, motionPixels: 3_800_000,
+  stillRatio: 1.65, motionRatio: 1.12,
+  stillPixels: 5_200_000, motionPixels: 1_950_000,
 });
 const MOBILE = Object.freeze({
-  stillRatio: 1.65, motionRatio: 1.25,
-  stillPixels: 3_400_000, motionPixels: 2_250_000,
+  stillRatio: 1.46, motionRatio: 0.97,
+  stillPixels: 2_900_000, motionPixels: 1_180_000,
 });
 const SOFTWARE = Object.freeze({
-  stillRatio: 1.14, motionRatio: 1.02,
-  stillPixels: 4_000_000, motionPixels: 2_450_000,
+  stillRatio: 1.14, motionRatio: 0.78,
+  stillPixels: 2_400_000, motionPixels: 640_000,
 });
-const MOTION_LEVELS = [1, 0.94, 0.87, 0.81];
+const MOTION_LEVELS = [1, 0.86, 0.73, 0.62];
 const natural = (value, fallback) => Number.isFinite(value) && value > 0 ? value : fallback;
 const limit = (value, min, max) => Math.min(max, Math.max(min, value));
 
@@ -39,16 +39,17 @@ export function createFrameBudget() {
 }
 
 export function sampleFrameBudget(state, { ms, now, moving }) {
-  // Frame gaps and cold frames after idle do not describe continuous navigation.
-  if (!moving || !Number.isFinite(now) || !Number.isFinite(ms) || ms < 5 || ms > 220) return state;
-  if (now - state.lastSample > 240) {
+  // The scheduler marks fresh frames after idle as unsampled. Slow continuous frames still count.
+  if (!moving || !Number.isFinite(now) || !Number.isFinite(ms) || ms < 5) return state;
+  if (now - state.lastSample > Math.max(1400, ms + 250)) {
     return { ...state, emaMs: 0, slow: 0, fast: 0, lastSample: now };
   }
-  const emaMs = state.emaMs ? state.emaMs + (ms - state.emaMs) * 0.20 : ms;
-  const slow = emaMs > 34 ? state.slow + (emaMs > 52 ? 2 : 1) : Math.max(0, state.slow - 2);
+  const duration = Math.min(ms, 320);
+  const emaMs = state.emaMs ? state.emaMs + (duration - state.emaMs) * 0.23 : duration;
+  const slow = duration >= 90 ? state.slow + 4 : emaMs > 34 ? state.slow + 1 : Math.max(0, state.slow - 2);
   const fast = emaMs < 19 ? state.fast + 1 : Math.max(0, state.fast - 3);
   let { level, lastChange } = state;
-  if (level < 3 && slow >= 8 && now - lastChange >= 650) {
+  if (level < 3 && slow >= 7 && now - lastChange >= 420) {
     level++;
     lastChange = now;
   } else if (level > 0 && fast >= 55 && now - lastChange >= 1_800) {
@@ -57,7 +58,7 @@ export function sampleFrameBudget(state, { ms, now, moving }) {
   }
   const changed = level !== state.level;
   return {
-    level, emaMs, slow: changed ? 0 : Math.min(slow, 8), fast: changed ? 0 : Math.min(fast, 55),
+    level, emaMs, slow: changed ? 0 : Math.min(slow, 7), fast: changed ? 0 : Math.min(fast, 55),
     lastSample: now, lastChange,
   };
 }
@@ -76,15 +77,16 @@ export function displayPlan({
   let pixels = moving ? hardware.motionPixels : hardware.stillPixels;
 
   if (preference === 'lite') {
-    ratioTarget = moving ? 0.90 : 1.0;
-    pixels = moving ? 1_950_000 : 3_200_000;
+    ratioTarget = moving ? (device.software ? 0.69 : 0.82) : 1.0;
+    pixels = moving ? Math.min(pixels, 950_000) : 2_500_000;
   } else if (preference === 'high') {
-    if (!device.software) ratioTarget = moving ? Math.max(1.40, ratioTarget) : 2.0;
+    if (!device.software) ratioTarget = moving ? Math.max(1.25, ratioTarget) : 2.0;
     pixels *= moving ? 1.20 : 1.35;
-  } else if (moving && level) {
-    const minimum = level === 3 && (device.software || device.coarse) ? 0.91 : 1.0;
-    ratioTarget = Math.max(minimum, ratioTarget * MOTION_LEVELS[level]);
-    pixels *= 1 - level * 0.06;
+  }
+  if (moving && level) {
+    const scale = MOTION_LEVELS[level];
+    ratioTarget = Math.max(0.50, ratioTarget * scale);
+    pixels *= Math.max(0.42, scale ** 2);
   }
 
   const maxPixels = Math.min(pixels, natural(pixelBudget, Infinity));
@@ -97,13 +99,10 @@ export function displayPlan({
   const ratio = fit >= 0.02 ? Math.floor((fit + 1e-10) * 100) / 100 : fit;
   const pixelWidth = Math.max(1, Math.floor(cssWidth * ratio));
   const pixelHeight = Math.max(1, Math.floor(cssHeight * ratio));
-  const economicalLighting = preference === 'lite' || device.software ||
-    preference === 'auto' && (device.constrained || level >= 2);
+  const economicalLighting = preference === 'lite' || device.software || (preference === 'auto' && device.constrained);
   const lightingTier = economicalLighting ? 'lite' : preference;
   const geometryTier = preference === 'high' && device.software ? 'auto' : preference;
-  // AO is composited at the active canvas resolution or skipped to preserve texture detail.
-  const postProcess = !moving && !economicalLighting &&
-    (!device.coarse || preference === 'high') &&
-    pixelWidth * pixelHeight <= (preference === 'high' ? 3_100_000 : 2_450_000);
+  const postProcess = preference === 'high' && !moving && !economicalLighting &&
+    pixelWidth * pixelHeight <= 3_100_000;
   return { ratio, pixelWidth, pixelHeight, lightingTier, geometryTier, postProcess };
 }

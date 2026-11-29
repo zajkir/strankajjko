@@ -1,10 +1,11 @@
 export function buildExterior(THREE, root) {
-  const palette = [];
+  const palette = new Map();
   const batches = new Map();
   const budgetPalette = new Map();
   const budgetParts = [];
   const detailed = new THREE.Group();
   const budget = new THREE.Group();
+  const nightMix = { value: 0 };
   detailed.name = 'Detailné okolie';
   budget.name = 'Úsporné okolie';
   root.add(detailed, budget);
@@ -37,9 +38,8 @@ export function buildExterior(THREE, root) {
 
   function color(day, night, { budgetShade = 0, ...settings } = {}) {
     const material = new THREE.MeshBasicMaterial({color: day, vertexColors: true, ...settings});
-    material.onBeforeCompile = shader => atmosphere.addHaze(shader);
     const tones = { day: new THREE.Color(day), night: new THREE.Color(night) };
-    palette.push({material, ...tones});
+    palette.set(material, tones);
     if (budgetShade) budgetPalette.set(material, { ...tones, shade: budgetShade });
     return material;
   }
@@ -53,10 +53,11 @@ export function buildExterior(THREE, root) {
   }
 
   function place(shape, material, x, y, z, width, height, depth, rotation = [0, 0, 0], tint) {
-    const key = shape.uuid + material.uuid;
-    if (!batches.has(key)) batches.set(key, {shape, material, items: []});
+    const finish = `${material.map?.uuid ?? ''}:${material.side}:${material.alphaTest}`;
+    const key = `${shape.uuid}:${finish}:${frame === north ? 'north' : 'east'}`;
+    if (!batches.has(key)) batches.set(key, {shape, material, finish, items: []});
     const matrix = worldMatrix(x, y, z, width, height, depth, rotation);
-    batches.get(key).items.push({matrix, tint});
+    batches.get(key).items.push({matrix, tint, ...palette.get(material)});
     const tones = budgetPalette.get(material);
     if (tones) budgetParts.push({ shape, matrix, tint, ...tones });
   }
@@ -299,17 +300,42 @@ export function buildExterior(THREE, root) {
   put(grass, -1.75, ground + 0.132, 12.6, 7.65, 0.06, 2.6);
   put(grass, 15.5, ground + 0.132, 12.6, 5.1, 0.06, 2.6);
 
-  for (const {shape, material, items} of batches.values()) {
-    const instances = new THREE.InstancedMesh(shape, material, items.length);
-    items.forEach(({matrix, tint}, index) => {
+  const finishMaterials = new Map();
+  const instanceTone = new THREE.Color();
+  const blendedColors = THREE.ShaderChunk.color_vertex.replace(
+    'vColor.xyz *= instanceColor.xyz;',
+    'vColor.xyz *= mix(instanceColor, instanceNightColor, nightMix);',
+  );
+  for (const {shape, material, finish, items} of batches.values()) {
+    if (!finishMaterials.has(finish)) {
+      const shared = material.clone();
+      shared.color.set(0xffffff);
+      shared.onBeforeCompile = shader => {
+        shader.uniforms.nightMix = nightMix;
+        shader.vertexShader = shader.vertexShader
+          .replace('#include <common>', '#include <common>\nattribute vec3 instanceNightColor;\nuniform float nightMix;')
+          .replace('#include <color_vertex>', blendedColors);
+        atmosphere.addHaze(shader);
+      };
+      finishMaterials.set(finish, shared);
+    }
+    const geometry = shape.clone();
+    const nightColors = new Float32Array(items.length * 3);
+    const instances = new THREE.InstancedMesh(geometry, finishMaterials.get(finish), items.length);
+    items.forEach(({matrix, day, night, tint}, index) => {
       instances.setMatrixAt(index, matrix);
-      if (tint) instances.setColorAt(index, tint);
+      instanceTone.copy(day);
+      if (tint) instanceTone.multiply(tint);
+      instances.setColorAt(index, instanceTone);
+      instanceTone.copy(night);
+      if (tint) instanceTone.multiply(tint);
+      instanceTone.toArray(nightColors, index * 3);
     });
+    geometry.setAttribute('instanceNightColor', new THREE.InstancedBufferAttribute(nightColors, 3));
     instances.computeBoundingSphere();
     detailed.add(instances);
   }
-  const budgetFacade = makeBudgetBuildings(THREE, budgetParts, atmosphere);
-  budget.add(budgetFacade);
+  budget.add(makeBudgetBuildings(THREE, budgetParts, atmosphere, nightMix));
   budget.visible = false;
 
   function syncQuality() {
@@ -323,9 +349,8 @@ export function buildExterior(THREE, root) {
   return {
     setEvening(amount, cloudy = 0) {
       const blend = THREE.MathUtils.clamp(amount, 0, 1);
-      for (const {material, day, night} of palette) material.color.copy(day).lerp(night, blend);
       atmosphere.setWeather(blend, THREE.MathUtils.clamp(cloudy, 0, 1));
-      budgetFacade.material.userData.nightMix.value = blend;
+      nightMix.value = blend;
     },
     setQuality(tier) {
       quality = tier === 'high' || tier === 'lite' ? tier : 'auto';
@@ -338,7 +363,7 @@ export function buildExterior(THREE, root) {
   };
 }
 
-function makeBudgetBuildings(THREE, parts, atmosphere) {
+function makeBudgetBuildings(THREE, parts, atmosphere, nightMix) {
   const vertices = parts.reduce((sum, { shape }) => sum + (shape.index?.count ?? shape.attributes.position.count), 0);
   const positions = new Float32Array(vertices * 3);
   const dayColors = new Float32Array(vertices * 3);
@@ -363,8 +388,6 @@ function makeBudgetBuildings(THREE, parts, atmosphere) {
   geometry.setAttribute('nightColor', new THREE.BufferAttribute(nightColors, 3));
   geometry.computeBoundingSphere();
   const material = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
-  const nightMix = { value: 0 };
-  material.userData.nightMix = nightMix;
   material.onBeforeCompile = shader => {
     shader.uniforms.nightMix = nightMix;
     shader.vertexShader = shader.vertexShader

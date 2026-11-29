@@ -1,4 +1,4 @@
-import { balconyLevel, planCenter, renderPlan, roomDetails, sourceDimensions, withinPlan, zoneAt } from './plan.mjs';
+import { balconyLevel, ceilingHeight, partitions, planCenter, renderPlan, roomDetails, sourceDimensions, withinPlan, zoneAt } from './plan.mjs';
 import { designs, zones, loadStudio, storeStudio, normalizeStudio } from './studio.mjs';
 import { createStudioTools, planForExport } from './studio-tools.mjs';
 import { createMeasurement } from './measurement.mjs';
@@ -13,6 +13,8 @@ const errorState = byId('error-state');
 const planHost = byId('plan-host');
 const compareHost = byId('compare-host');
 const galleryHost = byId('gallery-host');
+const motionSettleMs = 320;
+const tourStopMs = 4500;
 renderPlan(byId('mini-plan-host'), true);
 renderPlan(planHost);
 
@@ -65,8 +67,14 @@ async function initialize() {
   const { settings, saved } = loadStudio();
   const requestedQuality = new URLSearchParams(location.search).get('kvalita');
   if (['auto', 'high', 'lite'].includes(requestedQuality)) settings.quality = requestedQuality;
+  function updateQualityLink() {
+    if (!requestedQuality || location.protocol === 'file:' || !globalThis.history?.replaceState) return;
+    const url = new URL(location.href);
+    url.searchParams.set('kvalita', settings.quality);
+    history.replaceState(history.state, '', url);
+  }
   const [THREE, { createMaterials }, { buildArchitecture },
-    { furnishLiving }, { furnishRooms }, { buildExterior }, { prepareRenderPipeline, makeEnvironment }] = await Promise.all([
+    { furnishLiving }, { furnishRooms }, { buildExterior }, { prepareRenderPipeline, prepareMotionMaterials, makeEnvironment }] = await Promise.all([
     import('./vendor/three.module.min.js'),
     import('./materials.mjs'),
     import('./architecture.mjs'),
@@ -92,6 +100,8 @@ async function initialize() {
   let samplingTier;
   let budgetLights = false;
   let rasterRatio = -1;
+  let rasterWidth = 0;
+  let rasterHeight = 0;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.AgXToneMapping;
   renderer.toneMappingExposure = 1.09;
@@ -115,7 +125,11 @@ async function initialize() {
   const stageColor = new THREE.Color('#867e71');
   scene.background = skyDay.clone();
 
-  const materials = createMaterials(THREE, { maxAnisotropy: renderer.capabilities?.getMaxAnisotropy?.() });
+  const materials = createMaterials(THREE, {
+    maxAnisotropy: renderer.capabilities?.getMaxAnisotropy?.(),
+    deferAlternates: true,
+    onTextureReady: invalidateFrame,
+  });
   const obstacles = [];
   const interactions = [];
   const interactables = new WeakMap();
@@ -126,12 +140,15 @@ async function initialize() {
   let sceneReady = false;
   let runningFrame = false;
   let lostContext = false;
-  let lastFrame = performance.now();
+  let lastFrame = null;
+  let settleTimer = 0;
+  let shadowPending = false;
+  let cameraDirty = false;
 
   function requestFrame() {
-    if (!sceneReady || lostContext || runningFrame || raf) return;
-    const now = performance.now();
-    if (now - lastFrame > 100) lastFrame = now - 16;
+    if (!sceneReady || lostContext || runningFrame || raf || document.hidden) return;
+    clearTimeout(settleTimer);
+    settleTimer = 0;
     raf = requestAnimationFrame(render);
   }
 
@@ -205,7 +222,15 @@ async function initialize() {
     ['bedroom', bedBounce, 10, 4], ['bathroom', bathBounce, 8.5, 8.5], ['wc', wcBounce, 5, 5], ['hall', hallBounce, 5, 7],
   ];
   const roomFill = bounce('#edf0eb', 0, 2.04, 2.1, 0.45, 5.4);
+  const adjacentFill = bounce('#edf0eb', 0, 5, 2.1, 4, 4.2);
   roomFill.visible = false;
+  adjacentFill.visible = false;
+  const secondaryZones = {
+    living: 'kitchen', kitchen: 'living', bedroom: 'hall', bathroom: 'hall',
+    wc: 'hall', hall: 'kitchen', balcony: 'bedroom',
+  };
+  const bounceByZone = new Map(roomBounces.map(([zone, light]) => [zone, light]));
+  const lampAmountByZone = new Map();
 
   // Window-facing reflections on metals come from this neutral studio environment.
   const walkCamera = new THREE.PerspectiveCamera(55, 1, 0.07, 84);
@@ -223,6 +248,17 @@ async function initialize() {
   const views = new Map(tour.map(view => [view.id, view]));
   const planTarget = new THREE.Vector3(planCenter[0], 0.08, planCenter[1]);
   const pipeline = prepareRenderPipeline(THREE, renderer, scene, walkCamera);
+  const renderSimplified = device.constrained ? prepareMotionMaterials(THREE, world) : null;
+  const viewFrustum = new THREE.Frustum();
+  const projectionView = new THREE.Matrix4();
+  const exteriorPortals = partitions.flatMap(([axis, fixed, , , thickness, openings]) => {
+    const edge = thickness / 2 + 0.08;
+    return openings.filter(([, , type]) => ['window', 'fixed-glass', 'balcony'].includes(type)).map(([from, to]) => {
+      const min = axis === 'x' ? [from - 0.08, 0, fixed - edge] : [fixed - edge, 0, from - 0.08];
+      const max = axis === 'x' ? [to + 0.08, ceilingHeight, fixed + edge] : [fixed + edge, ceilingHeight, to + 0.08];
+      return new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max));
+    });
+  });
   const orbit = { angle: 0.27, pitch: 1.01, zoom: 1 };
   const keys = new Set();
   const heldTouch = new Map();
@@ -238,7 +274,7 @@ async function initialize() {
   let drag = null;
   const touchPoints = new Map();
   let tourPlaying = false;
-  let tourStarted = 0;
+  let tourTimer = 0;
   let tourIndex = 0;
   let evening = 0;
   let eveningTarget = 0;
@@ -246,6 +282,7 @@ async function initialize() {
   let cloudyTarget = 0;
   let lastMotion = -Infinity;
   let lastQuality = false;
+  let renderedMoving;
   let frameWidth = 1;
   let frameHeight = 1;
   let frameBudget = createFrameBudget();
@@ -317,11 +354,17 @@ async function initialize() {
       bounce.intensity = prefs.fixtureOff[key] || prefs.fixtureOff[`lamp-main-${key}`] ? day * (1 - amount) * 0.28 : THREE.MathUtils.lerp(day, night, amount) * lightStrength;
       bounce.color.copy(neutralLamp).lerp(warmLamp, prefs.warmth / 100 * (0.31 + amount * 0.48));
     }
-    for (const { light, base, color } of lamps) {
-      light.getWorldPosition(roomPoint);
+    lampAmountByZone.clear();
+    for (const entry of lamps) {
+      const { light, base, color } = entry;
       const fixture = light.userData.fixture;
-      light.intensity = prefs.fixtureOff[fixture?.zone ?? roomAt(roomPoint.x, roomPoint.z)] || prefs.fixtureOff[fixture?.id] ? 0 : base * lightStrength * (0.31 + soft * 0.11 + amount * 0.64);
+      if (entry.zone === undefined) {
+        if (!fixture?.zone) light.getWorldPosition(roomPoint);
+        entry.zone = fixture?.zone ?? roomAt(roomPoint.x, roomPoint.z);
+      }
+      light.intensity = prefs.fixtureOff[entry.zone] || prefs.fixtureOff[fixture?.id] ? 0 : base * lightStrength * (0.31 + soft * 0.11 + amount * 0.64);
       light.color.copy(color).lerp(prefs.warmth >= 50 ? warmLamp : neutralLamp, Math.abs(prefs.warmth - 50) / 80);
+      lampAmountByZone.set(entry.zone, (lampAmountByZone.get(entry.zone) ?? 0) + light.intensity);
     }
     updateRoomFill(prefs);
     renderer.toneMappingExposure = THREE.MathUtils.lerp(1.20 + soft * 0.04, 1.18, amount);
@@ -331,22 +374,26 @@ async function initialize() {
     invalidateFrame();
   }
 
-  function updateRoomFill(prefs = settings) {
-    if (!budgetLights) return;
-    const zone = roomAt(playerX, playerZ);
-    const source = roomBounces.find(([name]) => name === zone)?.[1];
-    if (!source || prefs.fixtureOff[zone]) { roomFill.intensity = 0; return; }
-    roomFill.position.copy(source.position);
-    roomFill.color.copy(source.color);
-    roomFill.distance = source.distance;
-    const lampAmount = lamps.reduce((total, { light }) => {
-      const named = light.userData.fixture?.zone;
-      return total + (named === zone ? light.intensity : 0);
-    }, 0);
-    roomFill.intensity = source.intensity * 0.78 + lampAmount * 0.36;
+  function positionFill(fill, zone, prefs, weight) {
+    const source = bounceByZone.get(zone);
+    if (!source || prefs.fixtureOff[zone]) { fill.intensity = 0; return; }
+    fill.position.copy(source.position);
+    fill.color.copy(source.color);
+    fill.distance = source.distance;
+    fill.intensity = (source.intensity * 0.78 + (lampAmountByZone.get(zone) ?? 0) * 0.36) * weight;
+  }
+
+  function updateRoomFill(prefs = settings, zone = roomAt(playerX, playerZ), overview = visualMode === 'overview') {
+    if (effectiveTier === 'high') return;
+    positionFill(roomFill, overview ? 'living' : zone, prefs, budgetLights ? 1 : 1.06);
+    if (!budgetLights) positionFill(adjacentFill, overview ? 'bedroom' : secondaryZones[zone], prefs, 0.83);
   }
 
   function roomProfile(prefs, zone) { return prefs.overrides[zone] ?? prefs.design; }
+
+  function loadVisibleTextures() {
+    return materials.readyForScene?.(world) ?? materials.ready;
+  }
 
   function applyFinishes(prefs) {
     architecture.setFloor(prefs.floor);
@@ -367,6 +414,10 @@ async function initialize() {
     living.applyDetails?.(values, roomProfile(prefs, 'kitchen'));
     living.applyLoungeDetails?.(values);
     rooms.applyDetails?.(values);
+    if (sceneReady && !captureInProgress) {
+      lastMotion = performance.now();
+      void loadVisibleTextures();
+    }
     rooms.refreshReflections?.();
     invalidateFrame();
   }
@@ -374,7 +425,7 @@ async function initialize() {
   function applyScene(prefs) {
     architecture.setDesign(prefs.design);
     for (const zone of ['living', 'kitchen']) {
-      living.setDesign(roomProfile(prefs, zone), zone, { resetLayout: zone === 'living' });
+      living.setDesign(roomProfile(prefs, zone), zone, { resetLayout: zone === 'living', deferDetails: true });
     }
     for (const zone of ['bedroom', 'bathroom', 'wc', 'hall']) rooms.setDesign(roomProfile(prefs, zone), zone, { resetLayout: zone === 'bedroom' });
     for (const [piece, position] of Object.entries(prefs.furniture)) {
@@ -462,6 +513,7 @@ async function initialize() {
     measurements.syncMode();
     updateCamera();
     if (mode === 'compare') studio?.startCompare();
+    if (sceneReady && (mode === 'walk' || mode === 'overview')) void loadVisibleTextures();
   }
 
   function clearAt(x, z, collision = obstacles) {
@@ -498,6 +550,7 @@ async function initialize() {
     [playerX, playerZ] = safePoint(view);
     yaw = Math.atan2(playerX - view.lookX, playerZ - view.lookZ);
     pitch = view.pitch;
+    if (sceneReady) lastMotion = performance.now();
     if (fade && !reducedMotion.matches) renderer.domElement.animate?.([{ opacity: 0.2 }, { opacity: 1 }], { duration: 250, easing: 'ease-out' });
     updateCamera();
   }
@@ -528,6 +581,7 @@ async function initialize() {
   }
 
   function updateCamera() {
+    cameraDirty = false;
     if (mode === 'walk') {
       walkCamera.position.set(playerX, 1.59 + (roomAt(playerX, playerZ) === 'balcony' && playerZ < -4.435 ? balconyLevel : 0), playerZ);
       walkCamera.rotation.set(pitch, yaw, 0, 'YXZ');
@@ -570,9 +624,8 @@ async function initialize() {
     const bounds = viewport.getBoundingClientRect();
     frameWidth = Math.max(1, Math.round(bounds.width));
     frameHeight = Math.max(1, Math.round(bounds.height));
-    if (!captureInProgress) {
-      applyDisplay(planForRender(performance.now() - lastMotion < 200));
-      renderer.setSize(frameWidth, frameHeight, false);
+    if (!captureInProgress && !lostContext) {
+      applyDisplay(planForRender(performance.now() - lastMotion < motionSettleMs));
     }
     updateProjection();
     measurements.update();
@@ -580,11 +633,21 @@ async function initialize() {
   }
 
   function adjustZoom(factor) {
-    orbit.zoom = THREE.MathUtils.clamp(orbit.zoom * factor, 0.65, 2.0);
-    updateCamera();
+    const zoom = THREE.MathUtils.clamp(orbit.zoom * factor, 0.65, 2.0);
+    if (zoom === orbit.zoom) return;
+    orbit.zoom = zoom;
+    lastMotion = performance.now();
+    cameraDirty = true;
+    invalidateFrame();
   }
 
-  function move(dt) {
+  function hasWalkingInput() {
+    if (heldTouch.size) return true;
+    for (const key of keys) if (key !== 'ShiftLeft' && key !== 'ShiftRight') return true;
+    return false;
+  }
+
+  function move(dt, now = performance.now()) {
     if (!keys.size && !heldTouch.size) return;
     let forward = keys.has('KeyW') || keys.has('ArrowUp');
     let back = keys.has('KeyS') || keys.has('ArrowDown');
@@ -600,12 +663,19 @@ async function initialize() {
     const strafe = Number(right) - Number(left);
     if (advance === 0 && strafe === 0) return;
     const pace = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 2.55 : 1.66) * dt / Math.hypot(advance, strafe);
-    const x = (Math.cos(yaw) * strafe - Math.sin(yaw) * advance) * pace;
-    const z = (-Math.sin(yaw) * strafe - Math.cos(yaw) * advance) * pace;
-    lastMotion = performance.now();
-    if (clearAt(playerX + x, playerZ)) playerX += x;
-    if (clearAt(playerX, playerZ + z)) playerZ += z;
-    updateCamera();
+    const parts = Math.max(1, Math.ceil(Math.hypot(advance, strafe) * pace / 0.105));
+    const x = (Math.cos(yaw) * strafe - Math.sin(yaw) * advance) * pace / parts;
+    const z = (-Math.sin(yaw) * strafe - Math.cos(yaw) * advance) * pace / parts;
+    const startX = playerX;
+    const startZ = playerZ;
+    for (let step = 0; step < parts; step++) {
+      if (clearAt(playerX + x, playerZ)) playerX += x;
+      if (clearAt(playerX, playerZ + z)) playerZ += z;
+    }
+    if (playerX === startX && playerZ === startZ) return;
+    lastMotion = now;
+    cameraDirty = true;
+    invalidateFrame();
   }
 
   const tourButton = byId('tour-toggle');
@@ -621,23 +691,57 @@ async function initialize() {
 
   function stopTour() {
     if (!tourPlaying) return;
+    clearTimeout(tourTimer);
+    tourTimer = 0;
     tourPlaying = false;
     setTourButton();
   }
 
-  function advanceTour(now) {
-    if (now - tourStarted < 4500) return;
+  function advanceTour() {
     tourIndex += 1;
     if (tourIndex === tour.length) { stopTour(); return; }
-    tourStarted = now;
     jump(tour[tourIndex].id);
+    tourTimer = setTimeout(advanceTour, tourStopMs);
+  }
+
+  function setRenderMotion(moving) {
+    if (moving === renderedMoving) return;
+    renderedMoving = moving;
+    rooms.setReflectionMotion?.(moving);
+    living.setMotion?.(moving);
+    outside.setMotion?.(moving);
+  }
+
+  function renderView(view, postProcess, moving = false) {
+    if (renderer.shadowMap.enabled) {
+      if (moving && sun.shadow.map) {
+        shadowPending ||= renderer.shadowMap.needsUpdate;
+        renderer.shadowMap.needsUpdate = false;
+      } else if (shadowPending) {
+        renderer.shadowMap.needsUpdate = true;
+        shadowPending = false;
+      }
+    }
+    const outsideVisible = exterior.visible;
+    if (outsideVisible && moving && view.isPerspectiveCamera && roomAt(view.position.x, view.position.z) !== 'balcony') {
+      view.updateMatrixWorld();
+      viewFrustum.setFromProjectionMatrix(projectionView.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse));
+      exterior.visible = exteriorPortals.some(portal => viewFrustum.intersectsBox(portal));
+    }
+    try {
+      if (moving && effectiveTier === 'lite' && renderSimplified) renderSimplified(() => pipeline.render(view, false));
+      else pipeline.render(view, postProcess);
+    } finally {
+      exterior.visible = outsideVisible;
+    }
   }
 
   function render(now) {
     raf = 0;
     runningFrame = true;
-    const elapsed = (now - lastFrame) / 1000;
-    const dt = THREE.MathUtils.clamp(elapsed, 0, 0.055);
+    const continuous = lastFrame !== null;
+    const elapsed = continuous ? Math.max(0, now - lastFrame) : 16.7;
+    const dt = Math.min(elapsed / 1000, 0.055);
     lastFrame = now;
     const visual = mode === 'walk' || mode === 'overview';
     let animationActive = false;
@@ -653,10 +757,8 @@ async function initialize() {
       }
       if (renderDirty) keepPlayerClear();
     }
-    if (mode === 'walk') {
-      if (tourPlaying) advanceTour(now);
-      else move(dt);
-    }
+    if (mode === 'walk' && !tourPlaying) move(Math.min(elapsed / 1000, 0.20), now);
+    if (visual && cameraDirty) updateCamera();
     if (Math.abs(evening - eveningTarget) > 0.003 || Math.abs(cloudy - cloudyTarget) > 0.003) {
       const step = Math.min(dt * 7, 1);
       evening = THREE.MathUtils.lerp(evening, eveningTarget, step);
@@ -666,28 +768,32 @@ async function initialize() {
       lighting(evening, cloudy);
       rooms.refreshReflections?.();
     }
-    const quality = now - lastMotion > 200 && evening === eveningTarget && cloudy === cloudyTarget;
+    const adjustingLight = evening !== eveningTarget || cloudy !== cloudyTarget;
+    const quality = now - lastMotion >= motionSettleMs && !adjustingLight;
+    const walking = mode === 'walk' && hasWalkingInput();
     if (visual && (renderDirty || lastQuality !== quality)) {
       const moving = !quality;
-      if (settings.quality === 'auto') {
-        frameBudget = sampleFrameBudget(frameBudget, { ms: elapsed * 1000, now, moving: moving && now - lastMotion < 120 });
-      }
+      frameBudget = sampleFrameBudget(frameBudget, {
+        ms: elapsed, now, moving: continuous && moving && (now - lastMotion < 150 || walking || animationActive),
+      });
       const display = planForRender(moving);
       applyDisplay(display);
-      rooms.setReflectionMotion?.(moving);
-      living.setMotion?.(moving);
-      outside.setMotion?.(moving);
-      pipeline.render(mode === 'walk' ? walkCamera : planCamera, display.postProcess);
+      setRenderMotion(moving);
+      renderView(mode === 'walk' ? walkCamera : planCamera, display.postProcess, moving);
       lastQuality = quality;
       renderDirty = false;
     }
     runningFrame = false;
-    const adjustingLight = evening !== eveningTarget || cloudy !== cloudyTarget;
-    const pendingQuality = !quality;
-    if (visual && (animationActive || adjustingLight || pendingQuality || tourPlaying || heldTouch.size || keys.size || renderDirty)) requestFrame();
+    if (visual && (animationActive || adjustingLight || walking || renderDirty)) requestFrame();
+    else {
+      if (visual && !quality) {
+        settleTimer = setTimeout(requestFrame, Math.max(0, motionSettleMs - (performance.now() - lastMotion)));
+      } else lastFrame = null;
+    }
   }
 
   function look(dx, dy, pointerType) {
+    if (dx === 0 && dy === 0) return;
     lastMotion = performance.now();
     if (mode === 'walk') {
       const scale = pointerType === 'touch' ? 0.005 : 0.0038;
@@ -697,7 +803,8 @@ async function initialize() {
       orbit.angle -= dx * 0.008;
       orbit.pitch = THREE.MathUtils.clamp(orbit.pitch + dy * 0.007, 0.48, 1.55);
     }
-    updateCamera();
+    cameraDirty = true;
+    invalidateFrame();
   }
 
   host.addEventListener('pointerdown', event => {
@@ -734,6 +841,7 @@ async function initialize() {
     if (drag?.id !== event.pointerId) return;
     const tap = event.type === 'pointerup' && drag.total < 5 && touchPoints.size === 0;
     drag = null;
+    if (tap && cameraDirty) updateCamera();
     if (tap && !measurements.pick3D(event) && mode === 'walk') pickObject(event);
     host.classList.remove('is-dragging');
   }
@@ -776,7 +884,17 @@ async function initialize() {
   });
   window.addEventListener('keyup', event => keys.delete(event.code));
   window.addEventListener('blur', () => { keys.clear(); heldTouch.clear(); });
-  document.addEventListener('visibilitychange', () => { if (document.hidden) { keys.clear(); heldTouch.clear(); stopTour(); } });
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) { invalidateFrame(); return; }
+    keys.clear();
+    heldTouch.clear();
+    stopTour();
+    clearTimeout(settleTimer);
+    settleTimer = 0;
+    cancelAnimationFrame(raf);
+    raf = 0;
+    lastFrame = null;
+  });
   for (const button of document.querySelectorAll('[data-move]')) {
     button.addEventListener('pointerdown', event => {
       event.preventDefault();
@@ -797,6 +915,7 @@ async function initialize() {
       heldTouch.set('keyboard', button.dataset.move);
       move(0.16);
       heldTouch.delete('keyboard');
+      if (cameraDirty) updateCamera();
     });
   }
 
@@ -843,8 +962,8 @@ async function initialize() {
     if (mode !== 'walk') setMode('walk');
     tourPlaying = true;
     tourIndex = 0;
-    tourStarted = performance.now();
     jump(tour[0].id);
+    tourTimer = setTimeout(advanceTour, tourStopMs);
     setTourButton();
   });
 
@@ -855,10 +974,20 @@ async function initialize() {
     });
   }
 
+  function resizeRaster(width, height, ratio) {
+    if (renderer.setDrawingBufferSize) renderer.setDrawingBufferSize(width, height, ratio);
+    else {
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(width, height, false);
+    }
+  }
+
   function applyDisplay(display) {
-    if (rasterRatio !== display.ratio) {
+    if (rasterRatio !== display.ratio || rasterWidth !== frameWidth || rasterHeight !== frameHeight) {
       rasterRatio = display.ratio;
-      renderer.setPixelRatio(rasterRatio);
+      rasterWidth = frameWidth;
+      rasterHeight = frameHeight;
+      resizeRaster(rasterWidth, rasterHeight, rasterRatio);
     }
     if (samplingTier !== settings.quality) {
       samplingTier = settings.quality;
@@ -874,9 +1003,11 @@ async function initialize() {
       budgetLights = effectiveTier === 'lite';
       renderer.shadowMap.enabled = !budgetLights;
       sun.castShadow = !budgetLights;
-      roomFill.visible = budgetLights;
-      for (const [, light] of roomBounces) light.visible = !budgetLights;
-      for (const { light } of lamps) light.visible = !budgetLights;
+      const fullLighting = effectiveTier === 'high';
+      roomFill.visible = !fullLighting;
+      adjacentFill.visible = effectiveTier === 'auto';
+      for (const [, light] of roomBounces) light.visible = fullLighting;
+      for (const { light } of lamps) light.visible = fullLighting;
       renderer.shadowMap.needsUpdate = true;
       rooms.setReflectionQuality?.(effectiveTier);
       lighting(evening, cloudy);
@@ -990,27 +1121,24 @@ async function initialize() {
   }
 
   function captureFrame(width, height, method) {
-    const pixelRatio = renderer.getPixelRatio();
     const tier = effectiveTier === 'lite' ? 'lite' : 'high';
-    rooms.setReflectionMotion?.(false);
-    living.setMotion?.(false);
-    outside.setMotion?.(false);
+    setRenderMotion(false);
     captureInProgress = true;
     try {
-      renderer.setPixelRatio(1);
-      renderer.setSize(width, height, false);
+      resizeRaster(width, height, 1);
       rooms.setReflectionQuality?.(tier);
       return method((camera, type = 'image/jpeg') => {
-        pipeline.render(cameraForView(camera, width / height), tier !== 'lite' && width * height <= 3_100_000);
+        updateRoomFill(settings, roomAt(camera.position.x, camera.position.z), camera.isOrthographicCamera === true);
+        renderView(cameraForView(camera, width / height), tier !== 'lite' && width * height <= 3_100_000);
         const image = renderer.domElement.toDataURL(type, 0.89);
         if (image === 'data:,') throw new Error('3D image buffer is empty.');
         return image;
       });
     } finally {
       captureInProgress = false;
-      renderer.setPixelRatio(pixelRatio);
-      renderer.setSize(frameWidth, frameHeight, false);
+      resizeRaster(rasterWidth, rasterHeight, rasterRatio);
       rooms.setReflectionQuality?.(effectiveTier);
+      updateRoomFill();
       invalidateFrame();
     }
   }
@@ -1023,7 +1151,8 @@ async function initialize() {
     });
   }
 
-  function renderComparison(left, right, width = 1050, height = 680) {
+  async function renderComparison(left, right, width = 1050, height = 680) {
+    await materials.ready;
     const actual = normalizeStudio(settings);
     const pair = [presetFor(actual, left), presetFor(actual, right)];
     const source = visualMode === 'overview' ? planCamera : walkCamera;
@@ -1076,7 +1205,7 @@ async function initialize() {
     if (mode === 'compare') {
       const left = byId('compare-left-design')?.value ?? 'quiet';
       const right = byId('compare-right-design')?.value ?? 'atelier';
-      const pair = renderComparison(left, right, 1280, 800);
+      const pair = await renderComparison(left, right, 1280, 800);
       const images = await Promise.all([readImage(pair.left), readImage(pair.right)]);
       const canvas = document.createElement('canvas');
       canvas.width = 2560;
@@ -1106,6 +1235,7 @@ async function initialize() {
       saveImage(canvas.toDataURL('image/png'), 'Byt-06-podorys.png');
       return;
     }
+    await loadVisibleTextures();
     const width = Math.max(16, Math.round(Math.min(2560, 2050 * frameWidth / frameHeight)));
     const height = Math.min(2050, Math.max(16, Math.round(width * frameHeight / frameWidth)));
     const view = visualMode === 'walk' ? walkCamera : planCamera;
@@ -1130,6 +1260,7 @@ async function initialize() {
 
   async function saveReport() {
     const { downloadReport } = await loadReport();
+    await materials.ready;
     const sourceMode = visualMode;
     const photos = [];
     const preferences = normalizeStudio(settings);
@@ -1138,7 +1269,7 @@ async function initialize() {
     if (compared) {
       const left = byId('compare-left-design')?.value ?? 'quiet';
       const right = byId('compare-right-design')?.value ?? 'atelier';
-      const images = renderComparison(left, right);
+      const images = await renderComparison(left, right);
       pdfOptions.splice(0, 1, presetFor(preferences, left), presetFor(preferences, right));
       photos.push({ title: designs[left].name, dataUrl: images.left, variant: designs[left].name },
         { title: designs[right].name, dataUrl: images.right, variant: designs[right].name });
@@ -1186,13 +1317,14 @@ async function initialize() {
     onChange(kind) {
       if (kind === 'quality') {
         frameBudget = createFrameBudget();
+        updateQualityLink();
         onResize();
       } else if (kind === 'light') {
         lighting(evening, cloudy);
         rooms.refreshReflections?.();
         studio?.syncLights();
       } else {
-        if (kind === 'load') { onResize(); setLight(true); }
+        if (kind === 'load') { updateQualityLink(); onResize(); setLight(true); }
         stopTour();
         applyDesign();
       }
@@ -1239,28 +1371,37 @@ async function initialize() {
   renderer.domElement.addEventListener('webglcontextlost', event => {
     event.preventDefault();
     lostContext = true;
+    clearTimeout(settleTimer);
+    settleTimer = 0;
     cancelAnimationFrame(raf);
     raf = 0;
+    lastFrame = null;
     if (errorState) errorState.hidden = false;
   });
   renderer.domElement.addEventListener('webglcontextrestored', () => {
     if (errorState) errorState.hidden = true;
     lostContext = false;
-    renderer.shadowMap.needsUpdate = true;
-    invalidateFrame();
+    effectiveTier = undefined;
+    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.autoUpdate = false;
+    onResize();
   });
-  await materials.ready;
   applyDesign();
   setLight(true);
   setMode('walk');
   jump('living', false);
+  await loadVisibleTextures();
+  lastMotion = performance.now();
   onResize();
   renderer.shadowMap.needsUpdate = true;
-  pipeline.render(walkCamera, planForRender(false).postProcess);
-  lastQuality = true;
-  renderer.shadowMap.autoUpdate = false;
+  setRenderMotion(true);
+  renderView(walkCamera, false, true);
+  lastMotion = performance.now();
+  lastQuality = false;
+  renderDirty = false;
   if (loading) loading.hidden = true;
   viewport.dataset.ready = 'true';
   sceneReady = true;
   requestFrame();
+  if (!device.constrained) void materials.prefetchAlternates?.();
 }

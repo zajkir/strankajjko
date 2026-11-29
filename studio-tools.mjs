@@ -79,6 +79,7 @@ export function createStudioTools({ settings, saved, store, onChange, getFurnitu
   const fixtureButton = byId('fixture-toggle');
   const lightTarget = byId('fixture-light');
   let busy = false;
+  let compareQueued = false;
 
   function selectOptions(select, choices, current) {
     if (!select) return;
@@ -176,7 +177,13 @@ export function createStudioTools({ settings, saved, store, onChange, getFurnitu
     busy = true;
     if (control) control.disabled = true;
     notify(working);
-    const unlock = () => { busy = false; if (control) control.disabled = false; };
+    function unlock() {
+      busy = false;
+      if (control) control.disabled = false;
+      if (!compareQueued) return;
+      compareQueued = false;
+      if (getMode() === 'compare') startCompare();
+    }
     setTimeout(async () => {
       try {
         await action();
@@ -192,13 +199,15 @@ export function createStudioTools({ settings, saved, store, onChange, getFurnitu
   }
 
   function startCompare() {
+    if (busy) { compareQueued = true; return; }
     const left = byId('compare-left-design')?.value ?? 'quiet';
     const right = byId('compare-right-design')?.value ?? 'atelier';
     const state = byId('compare-status');
     run(async () => {
       if (state) state.textContent = 'Vykresľujem oba návrhy…';
       try {
-        const result = compare(left, right);
+        const result = await compare(left, right);
+        if (compareQueued || getMode() !== 'compare') return;
         for (const [side, source] of [['left', result.left], ['right', result.right]]) {
           const image = byId(`compare-${side}-image`);
           if (image) { image.src = source; image.alt = designs[side === 'left' ? left : right].name; }

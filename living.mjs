@@ -21,6 +21,9 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   const coffeeModel = new THREE.Group();
   const secondaryTable = new THREE.Group();
   const movingDoors = new Map();
+  const upperInterior = new THREE.Group();
+  const fridgeInterior = new THREE.Group();
+  const fridgeDoorInterior = new THREE.Group();
   const makeChoices = keys => Object.fromEntries(keys.map(key => [key, new THREE.Group()]));
   const sofaChoices = makeChoices(['sectional', 'linear', 'lounge']);
   const diningChoices = makeChoices(['oval', 'round', 'rounded']);
@@ -32,12 +35,9 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   const worktop = new THREE.MeshPhysicalMaterial({
     clearcoat: 0.14, clearcoatRoughness: 0.40, envMapIntensity: 0.61, name: 'Pracovná doska',
   });
-  const splashPanels = [[1.548, 0.555], [0.64, 0.33], [1.004, 0.543]].map(([width, height]) => ({
-    width, height,
-    material: new THREE.MeshPhysicalMaterial({
-      clearcoat: 0.17, clearcoatRoughness: 0.36, envMapIntensity: 0.57, name: 'Kuchynská zástena',
-    }),
-  }));
+  const backsplash = new THREE.MeshPhysicalMaterial({
+    clearcoat: 0.17, clearcoatRoughness: 0.36, envMapIntensity: 0.57, name: 'Kuchynská zástena',
+  });
   const cabinet = materials.walnut.clone();
   const cabinetFront = cabinet.clone();
   cabinetFront.name = 'Kuchynské dvierka';
@@ -86,6 +86,17 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
     const key = [w, h, d].join('/');
     if (!boxCache.has(key)) boxCache.set(key, new THREE.BoxGeometry(w, h, d));
     return put(boxCache.get(key), material, x, y, z, host, shadows);
+  }
+
+  function backsplashBox(w, h, d, x, y, z) {
+    const geometry = new THREE.BoxGeometry(w, h, d);
+    const tiled = geometry.attributes.uv.clone();
+    // The stone samples the first UV channel, and the tiles keep a fixed 100 × 160 mm scale.
+    for (let i = 0; i < tiled.count; i++) {
+      tiled.setXY(i, tiled.getX(i) * Math.max(w, d) / 0.80, tiled.getY(i) * h / 0.64);
+    }
+    geometry.setAttribute('uv1', tiled);
+    return put(geometry, backsplash, x, y, z);
   }
 
   const roundedCache = new Map();
@@ -161,14 +172,14 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
     return object;
   }
 
-  function cabinetDoor(id, label, x, z, bounds, angle, parent, offset = [0, 0]) {
+  function cabinetDoor(id, label, x, z, bounds, angle, parent, offset, interiors) {
     const pivot = new THREE.Group();
     pivot.position.set(x, 0, z);
     pivot.name = label;
     const hingeX = x + offset[0];
     const hingeZ = z + offset[1];
     const collision = block(hingeX, depth - hingeZ, hingeX, depth - hingeZ);
-    const door = { id, label, hingeX, hingeZ, pivot, bounds, angle, parent, collision, open: false, animation: 0 };
+    const door = { id, label, hingeX, hingeZ, pivot, bounds, angle, parent, interiors, collision, open: false, animation: 0 };
     movingDoors.set(id, door);
     return pivot;
   }
@@ -183,18 +194,18 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   box(0.597, 0.819, 1.548, cabinet, westX - 0.0245, 0.43, 1.502);
   box(0.516, 0.081, 1.533, metal, westX - 0.022, 0.042, 1.502);
   box(0.660, 0.048, 1.559, worktop, westX + 0.006, 0.892, 1.502);
-  box(0.027, 0.555, 1.548, splashPanels[0].material, 0.204, 1.193, 1.502);
+  backsplashBox(0.027, 0.555, 1.548, 0.204, 1.193, 1.502);
   box(0.382, 0.716, 1.03, cabinet, westX - 0.142, 1.828, 1.243);
-  const upperHinge = cabinetDoor('upper', 'Horná skrinka', 0.598, 1.768, [-0.014, 0, 0.022, 0.503], 1.33, westRun, westOffset);
+  const upperHinge = cabinetDoor('upper', 'Horná skrinka', 0.598, 1.768, [-0.014, 0, 0.022, 0.503], 1.33, westRun, westOffset, [upperInterior]);
   box(0.027, 0.695, 0.503, cabinetFront, 0, 1.828, 0.2515, upperHinge);
   box(0.018, 0.013, 0.114, cabinetHandle, 0.02, 1.496, 0.423, upperHinge, false);
   box(0.027, 0.706, 0.52, interiorWood, 0.217, 1.828, 2.02);
   box(0.377, 0.705, 0.027, cabinet, 0.393, 1.828, 2.265);
   for (const y of [1.483, 1.819, 2.173]) box(0.372, 0.025, 0.504, cabinet, 0.394, y, 2.016);
   for (const z of [1.891, 2.09]) {
-    for (let i = 0; i < 5; i++) cylinder(0.067, 0.057, 0.012, porcelain, 0.402, 1.51 + i * 0.012, z, westRun, 24, false);
-    cylinder(0.043, 0.034, 0.072, ceramic, 0.398, 1.869, z, westRun, 20, false);
-    cylinder(0.032, 0.032, 0.002, interiorWood, 0.398, 1.905, z, westRun, 20, false);
+    for (let i = 0; i < 5; i++) cylinder(0.067, 0.057, 0.012, porcelain, 0.402, 1.51 + i * 0.012, z, upperInterior, 24, false);
+    cylinder(0.043, 0.034, 0.072, ceramic, 0.398, 1.869, z, upperInterior, 20, false);
+    cylinder(0.032, 0.032, 0.002, interiorWood, 0.398, 1.905, z, upperInterior, 20, false);
   }
   for (const z of [0.991, 1.503]) {
     box(0.027, 0.695, 0.503, cabinetFront, westX + 0.059, 1.828, z);
@@ -246,39 +257,39 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   box(0.612, 0.715, 0.023, cabinetFront, 0.523, 0.464, 0.796);
   box(0.594, 0.076, 0.031, metal, 0.524, 0.047, 0.778);
   box(0.153, 0.015, 0.024, cabinetHandle, 0.523, 0.779, 0.818);
-  box(0.64, 0.33, 0.020, splashPanels[1].material, 0.522, 1.071, 0.023);
+  backsplashBox(0.64, 0.33, 0.020, 0.522, 1.071, 0.023);
   horizontalShape(0.27, 0.20, 0.032, cabinet, 0.516, 0.934, 0.448, kitchen, 0.045).rotation.z = 0.11;
   cylinder(0.054, 0.042, 0.071, ceramic, 0.514, 0.988, 0.453, kitchen, 24);
   box(0.635, 0.794, 0.664, cabinet, 1.165, 2.139, 0.3595);
   box(0.635, 0.278, 0.664, cabinet, 1.165, 0.154, 0.3595);
   for (const x of [0.858, 1.471]) box(0.022, 1.48, 0.664, cabinet, x, 1.017, 0.3595);
-  box(0.588, 1.46, 0.022, applianceLiner, 1.165, 1.017, 0.093);
-  for (const x of [0.886, 1.445]) box(0.024, 1.46, 0.567, applianceLiner, x, 1.017, 0.387);
+  box(0.588, 1.46, 0.022, applianceLiner, 1.165, 1.017, 0.093, fridgeInterior);
+  for (const x of [0.886, 1.445]) box(0.024, 1.46, 0.567, applianceLiner, x, 1.017, 0.387, fridgeInterior);
   for (const y of [0.305, 0.579, 0.857, 1.185, 1.48, 1.738]) {
-    box(0.557, 0.02, 0.532, applianceLiner, 1.165, y, 0.363);
-    box(0.558, 0.012, 0.028, porcelain, 1.165, y + 0.008, 0.636, kitchen, false);
+    box(0.557, 0.02, 0.532, applianceLiner, 1.165, y, 0.363, fridgeInterior);
+    box(0.558, 0.012, 0.028, porcelain, 1.165, y + 0.008, 0.636, fridgeInterior, false);
   }
-  box(0.238, 0.018, 0.047, led, 1.165, 1.719, 0.36, kitchen, false);
+  box(0.238, 0.018, 0.047, led, 1.165, 1.719, 0.36, fridgeInterior, false);
   for (const x of [1.011, 1.104, 1.197]) {
-    box(0.064, 0.17, 0.066, sageGlass, x, 1.28, 0.444, kitchen, false);
-    box(0.046, 0.055, 0.005, porcelain, x, 1.287, 0.479, kitchen, false);
-    cylinder(0.021, 0.022, 0.018, porcelain, x, 1.371, 0.444, kitchen, 16, false);
+    box(0.064, 0.17, 0.066, sageGlass, x, 1.28, 0.444, fridgeInterior, false);
+    box(0.046, 0.055, 0.005, porcelain, x, 1.287, 0.479, fridgeInterior, false);
+    cylinder(0.021, 0.022, 0.018, porcelain, x, 1.371, 0.444, fridgeInterior, 16, false);
   }
   for (const x of [1.103, 1.274]) {
-    cylinder(0.057, 0.046, 0.069, ceramic, x, 1.529, 0.407, kitchen, 20, false);
-    cylinder(0.054, 0.054, 0.008, applianceLiner, x, 1.565, 0.407, kitchen, 20, false);
+    cylinder(0.057, 0.046, 0.069, ceramic, x, 1.529, 0.407, fridgeInterior, 20, false);
+    cylinder(0.054, 0.054, 0.008, applianceLiner, x, 1.565, 0.407, fridgeInterior, 20, false);
   }
-  box(0.425, 0.046, 0.285, applianceLiner, 1.165, 0.608, 0.48, kitchen, false);
+  box(0.425, 0.046, 0.285, applianceLiner, 1.165, 0.608, 0.48, fridgeInterior, false);
   for (const x of [1.038, 1.148, 1.248, 1.321]) {
-    ellipsoid(0.039, 0.026, 0.035, fruit, x, 0.65, 0.483 + 0.039 * Math.sin(x * 20), kitchen, false);
+    ellipsoid(0.039, 0.026, 0.035, fruit, x, 0.65, 0.483 + 0.039 * Math.sin(x * 20), fridgeInterior, false);
   }
-  const fridgeHinge = cabinetDoor('fridge', 'Chladnička', 0.861, 0.705, [0, -0.016, 0.604, 0.029], -1.31, kitchen);
+  const fridgeHinge = cabinetDoor('fridge', 'Chladnička', 0.861, 0.705, [0, -0.016, 0.604, 0.029], -1.31, kitchen, [0, 0], [fridgeInterior, fridgeDoorInterior]);
   box(0.604, 1.46, 0.024, cabinetFront, 0.302, 1.017, 0, fridgeHinge);
-  box(0.551, 1.415, 0.014, applianceLiner, 0.306, 1.017, -0.013, fridgeHinge, false);
+  box(0.551, 1.415, 0.014, applianceLiner, 0.306, 1.017, -0.013, fridgeDoorInterior, false);
   box(0.012, 0.114, 0.019, cabinetHandle, 0.55, 1.61, 0.019, fridgeHinge);
   for (const y of [0.512, 0.804, 1.127]) {
-    box(0.495, 0.015, 0.052, applianceLiner, 0.302, y, -0.036, fridgeHinge, false);
-    box(0.495, 0.053, 0.013, porcelain, 0.302, y + 0.026, -0.064, fridgeHinge, false);
+    box(0.495, 0.015, 0.052, applianceLiner, 0.302, y, -0.036, fridgeDoorInterior, false);
+    box(0.495, 0.053, 0.013, porcelain, 0.302, y + 0.026, -0.064, fridgeDoorInterior, false);
   }
   box(0.604, 0.546, 0.024, cabinetFront, 1.165, 2.029, 0.703);
   box(0.604, 0.226, 0.024, cabinetFront, 1.165, 2.422, 0.703);
@@ -287,7 +298,7 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   box(0.992, 0.68, 0.527, cabinet, 2.002, 0.368, 0.39);
   box(0.992, 0.062, 0.064, cabinet, 2.002, 0.833, 0.647);
   box(0.969, 0.075, 0.47, metal, 2.002, 0.046, 0.389);
-  box(1.004, 0.543, 0.024, splashPanels[2].material, 2.002, 1.177, 0.020);
+  backsplashBox(1.004, 0.543, 0.024, 2.002, 1.177, 0.020);
   for (const x of [1.753, 2.249]) {
     box(0.484, 0.716, 0.028, cabinetFront, x, 0.471, 0.66);
     box(0.149, 0.015, 0.018, cabinetHandle, x, 0.789, 0.682);
@@ -797,7 +808,8 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
 
   const terracotta = standard(0x82644a, 0.78);
   const soil = standard(0x332a20, 0.94);
-  const greens = [standard(0x475139, 0.79), standard(0x687658, 0.81), standard(0x3c543d, 0.75)];
+  const foliage = standard(0xffffff, 0.79, { vertexColors: true });
+  const leafColors = [0x475139, 0x687658, 0x3c543d].map(hex => new THREE.Color(hex));
   function pottedTree(x, z, scale) {
     const plant = new THREE.Group();
     plant.position.set(x, 0, z);
@@ -814,10 +826,12 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
       const x = Math.sin(angle) * radius;
       const z = Math.cos(angle) * radius;
       branch([[0, y - 0.062, 0.012], [x * 0.48, y - 0.003, z * 0.48], [x, y + 0.066, z]], 0.005, stems, plant, false);
-      const leaf = ellipsoid(0.064 + (i % 4) * 0.012, 0.018, 0.041, greens[i % greens.length], x, y + 0.1, z, plant, false);
+      const leaf = ellipsoid(0.064 + (i % 4) * 0.012, 0.018, 0.041, foliage, x, y + 0.1, z, plant, false);
       leaf.rotation.set((i % 4) * 0.14, angle + 0.24, i % 3 * 0.3 - 0.35);
-      const leafTip = ellipsoid(0.043, 0.014, 0.027, greens[(i + 1) % greens.length], x * 1.32, y + 0.12, z * 1.23, plant, false);
+      leaf.userData.tint = leafColors[i % leafColors.length];
+      const leafTip = ellipsoid(0.043, 0.014, 0.027, foliage, x * 1.32, y + 0.12, z * 1.23, plant, false);
       leafTip.rotation.set(0.18, angle + 0.54, 0.32);
+      leafTip.userData.tint = leafColors[(i + 1) % leafColors.length];
     }
     block(x - 0.16 * scale, z - 0.16 * scale, x + 0.16 * scale, z + 0.16 * scale);
   }
@@ -879,7 +893,7 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
     },
   };
   const tinted = {
-    fabric, sofaBase, piping, cream, rust, olive, oat, rug, rugBorder,
+    cream, rust, olive, oat, rug, rugBorder,
     curtains, frame, terracotta, brass, throwMat, shade,
   };
   const paleWood = materials.oakVeneer ?? materials.walnut;
@@ -912,7 +926,7 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
 
   function applyFinish(target, source, color) {
     const mapsChanged = ['map', 'normalMap', 'roughnessMap'].some(key =>
-      Boolean(target[key]) !== Boolean(source?.[key]));
+      target[key]?.channel !== source?.[key]?.channel);
     target.map = source?.map ?? null;
     target.normalMap = source?.normalMap ?? null;
     target.roughnessMap = source?.roughnessMap ?? null;
@@ -965,20 +979,10 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
       const map = new THREE.CanvasTexture(canvas);
       if (color) map.colorSpace = THREE.SRGBColorSpace;
       map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.channel = 1;
       return map;
     }
-    const albedoMap = texture(albedo, true);
-    const bumpMap = texture(height);
-    // Each atlas contains eight 100 mm tiles across and four 160 mm tiles up.
-    const result = splashPanels.map(({ width, height }) => {
-      const map = albedoMap.clone();
-      const bump = bumpMap.clone();
-      for (const sample of [map, bump]) {
-        sample.repeat.set(width / 0.8, height / 0.64);
-        sample.needsUpdate = true;
-      }
-      return { map, bumpMap: bump };
-    });
+    const result = { map: texture(albedo, true), bumpMap: texture(height) };
     glazedTile.set(name, result);
     return result;
   }
@@ -1006,51 +1010,78 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
     ivory: { frame: 0xe9dfcd, dial: 0xc3ae80, metalness: 0.24, hob: 0xdedbd0, marks: 0x575953 },
   };
 
+  let kitchenSelection;
   function applyDetails(values = {}, kitchenDesign = activeDesign.kitchen) {
     const design = Object.hasOwn(variants, kitchenDesign) ? kitchenDesign : activeDesign.kitchen;
     const variant = variants[design];
-    const front = Object.hasOwn(fronts, values?.kitchenFronts)
-      ? fronts[values.kitchenFronts]
-      : { source: finishFrom[variant.cabinet], color: variant.cabinet === 'paint' ? 0x8b9276 : 0xffffff };
-    applyFinish(cabinetFront, front.source, front.color);
-    if (front.roughness !== undefined) cabinetFront.roughness = front.roughness;
-    const baseCounter = {
-      source: finishFrom[variant.surface],
-      color: design === 'atelier' ? 0xe4c9a3 : 0xe3d8bf,
-      roughness: design === 'atelier' ? 0.35 : 0.49,
+    const selected = {
+      design,
+      front: detailOption(fronts, values?.kitchenFronts) ? values.kitchenFronts : undefined,
+      counter: detailOption(counterFinishes, values?.kitchenWorktop) ? values.kitchenWorktop : undefined,
+      splash: values?.kitchenBacksplash === 'matching' || Object.hasOwn(tileColors, values?.kitchenBacksplash)
+        ? values.kitchenBacksplash : undefined,
+      hardware: detailOption(handles, values?.kitchenHandles) ? values.kitchenHandles : undefined,
+      appliance: detailOption(appliances, values?.kitchenAppliances) ? values.kitchenAppliances : 'black',
     };
-    const counter = Object.hasOwn(counterFinishes, values?.kitchenWorktop)
-      ? counterFinishes[values.kitchenWorktop] : baseCounter;
-    applyFinish(worktop, counter.source, counter.color);
-    worktop.roughness = counter.roughness;
-
-    const selectedSplash = values?.kitchenBacksplash;
-    const splashStone = selectedSplash === 'matching' ? counter : baseCounter;
-    const tiles = Object.hasOwn(tileColors, selectedSplash) ? kitchenTiles(selectedSplash) : [];
-    for (const [index, { material }] of splashPanels.entries()) {
-      const tile = tiles[index];
-      const changedBump = Boolean(material.bumpMap) !== Boolean(tile);
-      applyFinish(material, tile ?? splashStone.source, tile ? 0xffffff : splashStone.color);
-      material.bumpMap = tile?.bumpMap ?? null;
-      material.bumpScale = tile ? 0.017 : 1;
-      material.roughness = tile ? 0.37 : splashStone.roughness;
-      if (changedBump) material.needsUpdate = true;
+    const designChanged = kitchenSelection?.design !== design;
+    const changed = key => designChanged || kitchenSelection[key] !== selected[key];
+    const fast = [];
+    if (changed('front')) {
+      const front = fronts[selected.front]
+        ?? { source: finishFrom[variant.cabinet], color: variant.cabinet === 'paint' ? 0x8b9276 : 0xffffff };
+      applyFinish(cabinetFront, front.source, front.color);
+      if (front.roughness !== undefined) cabinetFront.roughness = front.roughness;
+      fast.push(cabinetFront);
     }
 
-    const hardware = Object.hasOwn(handles, values?.kitchenHandles)
-      ? handles[values.kitchenHandles] : { ...handles.brass, color: variant.colors.brass };
-    cabinetHandle.color.set(hardware.color);
-    cabinetHandle.metalness = hardware.metalness;
-    cabinetHandle.roughness = hardware.roughness;
-    const appliance = appliances[Object.hasOwn(appliances, values?.kitchenAppliances) ? values.kitchenAppliances : 'black'];
-    ovenFrame.color.set(appliance.frame);
-    ovenFrame.metalness = appliance.metalness;
-    ovenDial.color.set(appliance.dial);
-    ovenDial.metalness = appliance.metalness;
-    hobGlass.color.set(appliance.hob);
-    burnerMarks.color.set(appliance.marks);
+    const counterChanged = changed('counter');
+    if (counterChanged || changed('splash')) {
+      const baseCounter = {
+        source: finishFrom[variant.surface],
+        color: design === 'atelier' ? 0xe4c9a3 : 0xe3d8bf,
+        roughness: design === 'atelier' ? 0.35 : 0.49,
+      };
+      const counter = counterFinishes[selected.counter] ?? baseCounter;
+      if (counterChanged) {
+        applyFinish(worktop, counter.source, counter.color);
+        worktop.roughness = counter.roughness;
+        fast.push(worktop);
+      }
+      if (changed('splash') || selected.splash === 'matching') {
+        const splashStone = selected.splash === 'matching' ? counter : baseCounter;
+        const tile = Object.hasOwn(tileColors, selected.splash) ? kitchenTiles(selected.splash) : null;
+        const changedBump = Boolean(backsplash.bumpMap) !== Boolean(tile);
+        applyFinish(backsplash, tile ?? splashStone.source, tile ? 0xffffff : splashStone.color);
+        backsplash.bumpMap = tile?.bumpMap ?? null;
+        backsplash.bumpScale = tile ? 0.017 : 1;
+        backsplash.roughness = tile ? 0.37 : splashStone.roughness;
+        if (changedBump) backsplash.needsUpdate = true;
+        fast.push(backsplash);
+      }
+    }
+    const hardwareChanged = changed('hardware');
+    if (hardwareChanged) {
+      const hardware = handles[selected.hardware] ?? { ...handles.brass, color: variant.colors.brass };
+      cabinetHandle.color.set(hardware.color);
+      cabinetHandle.metalness = hardware.metalness;
+      cabinetHandle.roughness = hardware.roughness;
+      fast.push(cabinetHandle);
+    }
+    const applianceChanged = kitchenSelection?.appliance !== selected.appliance;
+    if (applianceChanged) {
+      const appliance = appliances[selected.appliance];
+      ovenFrame.color.set(appliance.frame);
+      ovenFrame.metalness = appliance.metalness;
+      ovenDial.color.set(appliance.dial);
+      ovenDial.metalness = appliance.metalness;
+      hobGlass.color.set(appliance.hob);
+      burnerMarks.color.set(appliance.marks);
+    }
 
-    refreshFastMaterials();
+    const updated = fast.length > 0 || applianceChanged;
+    if (updated) kitchenSelection = selected;
+    refreshFastMaterials(fast);
+    return updated;
   }
 
   const furniture = {
@@ -1194,6 +1225,7 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   function setFurniture(id, position) {
     const piece = furniture[id];
     if (!Object.hasOwn(furniture, id) || !Object.hasOwn(piece.options, position)) return false;
+    if (current[id] === position) return true;
     current[id] = position;
     positionFurniture(id);
     if (id === 'sofa') positionFurniture('coffee');
@@ -1208,6 +1240,8 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
 
   function setDoorAngle(door, angle) {
     door.pivot.rotation.y = angle;
+    const revealInterior = Math.abs(angle) > 0.025;
+    for (const interior of door.interiors) interior.visible = revealInterior;
     if (door.collision) {
       const [x0, z0, x1, z1] = transformBounds(door.bounds, [0, 0], [door.hingeX, door.hingeZ, angle], []);
       door.collision[0] = x0;
@@ -1283,6 +1317,20 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
     });
   }
 
+  for (const [interior, parent] of [[upperInterior, westRun], [fridgeInterior, kitchen], [fridgeDoorInterior, fridgeHinge]]) {
+    batchFurniture(THREE, interior);
+    parent.add(interior);
+  }
+
+  const animated = new Set([pendantRig, secondaryTable, ...doors.map(door => door.pivot),
+    ...Object.values(furniture).map(piece => piece.pivot)]);
+  room.traverse(object => {
+    if (!animated.has(object)) {
+      object.updateMatrix();
+      object.matrixAutoUpdate = false;
+    }
+  });
+
   const fastMaterials = new Map();
   const renderMeshes = [];
   room.traverse(mesh => {
@@ -1301,9 +1349,11 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
     }
   });
 
-  function refreshFastMaterials() {
-    for (const [source, fast] of fastMaterials) {
-      const mapChanged = Boolean(source.map) !== Boolean(fast.map);
+  function refreshFastMaterials(sources) {
+    for (const source of sources) {
+      const fast = fastMaterials.get(source);
+      if (!fast) continue;
+      const mapChanged = source.map?.channel !== fast.map?.channel;
       fast.color.copy(source.color);
       fast.map = source.map;
       fast.roughness = source.roughness;
@@ -1329,8 +1379,9 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
     }
   }
 
-  const activeDesign = { kitchen: 'quiet', living: 'quiet' };
+  const activeDesign = { kitchen: null, living: null };
   let loungeDetails = {};
+  let loungeSelection;
 
   function detailOption(options, value, fallback) {
     return Object.hasOwn(options, value) ? options[value] : fallback;
@@ -1347,45 +1398,59 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   }
 
   function updateLoungeDetails() {
-    const { living, kitchen: diningDesign } = activeDesign;
-    const livingVariant = variants[living];
-    const palette = detailOption(upholsteryOptions, loungeDetails.sofaUpholstery, livingVariant.colors);
-    fabric.color.set(palette.fabric);
-    sofaBase.color.set(palette.sofaBase);
-    piping.color.set(palette.piping);
-
-    const panel = detailOption(wallOptions, loungeDetails.tvWall, {
-      source: paleWood, tint: { quiet: 0xffeed7, atelier: 0xbb956e, botanical: 0xe5d3ac }[living],
-    });
-    applySurface(panelWood, panel);
-
-    const coffee = detailOption(tabletopOptions, loungeDetails.coffeeTop);
-    applySurface(coffeeWoodTop, coffee ?? {
-      source: finishFrom[livingVariant.furniture], tint: living === 'botanical' ? 0xd2c39f : 0xffffff,
-    });
-    applySurface(coffeeStoneTop, coffee ?? {
-      source: materials.limestone, tint: living === 'botanical' ? 0xe1d4ac : 0xf1e3ce, roughness: 0.59,
-    });
-    applySurface(coffeeMarbleTop, coffee ?? {
-      source: materials.marble ?? materials.limestone, tint: 0xd0aa82,
-    });
-    const dining = detailOption(tabletopOptions, loungeDetails.diningTop, {
-      source: finishFrom[variants[diningDesign].furniture],
-      tint: diningDesign === 'botanical' ? 0xd2c39f : 0xffffff,
-    });
-    applySurface(diningTop, dining);
+    const { living, kitchen } = activeDesign;
+    const selected = {
+      living, kitchen,
+      sofa: detailOption(upholsteryOptions, loungeDetails.sofaUpholstery),
+      panel: detailOption(wallOptions, loungeDetails.tvWall),
+      coffee: detailOption(tabletopOptions, loungeDetails.coffeeTop),
+      dining: detailOption(tabletopOptions, loungeDetails.diningTop),
+    };
+    const livingChanged = loungeSelection?.living !== living;
+    const kitchenChanged = loungeSelection?.kitchen !== kitchen;
+    const fast = [];
+    if (livingChanged || selected.sofa !== loungeSelection.sofa) {
+      const palette = selected.sofa ?? variants[living].colors;
+      fabric.color.set(palette.fabric);
+      sofaBase.color.set(palette.sofaBase);
+      piping.color.set(palette.piping);
+      fast.push(fabric, sofaBase, piping);
+    }
+    if (livingChanged || selected.panel !== loungeSelection.panel) {
+      applySurface(panelWood, selected.panel ?? {
+        source: paleWood, tint: { quiet: 0xffeed7, atelier: 0xbb956e, botanical: 0xe5d3ac }[living],
+      });
+      fast.push(panelWood);
+    }
+    if (livingChanged || selected.coffee !== loungeSelection.coffee) {
+      applySurface(coffeeWoodTop, selected.coffee ?? {
+        source: finishFrom[variants[living].furniture], tint: living === 'botanical' ? 0xd2c39f : 0xffffff,
+      });
+      applySurface(coffeeStoneTop, selected.coffee ?? {
+        source: materials.limestone, tint: living === 'botanical' ? 0xe1d4ac : 0xf1e3ce, roughness: 0.59,
+      });
+      applySurface(coffeeMarbleTop, selected.coffee ?? {
+        source: materials.marble ?? materials.limestone, tint: 0xd0aa82,
+      });
+      fast.push(coffeeWoodTop, coffeeStoneTop, coffeeMarbleTop);
+    }
+    if (kitchenChanged || selected.dining !== loungeSelection.dining) {
+      applySurface(diningTop, selected.dining ?? {
+        source: finishFrom[variants[kitchen].furniture], tint: kitchen === 'botanical' ? 0xd2c39f : 0xffffff,
+      });
+      fast.push(diningTop);
+    }
+    if (!fast.length) return false;
+    loungeSelection = selected;
+    refreshFastMaterials(fast);
+    return true;
   }
 
   function applyLoungeDetails(values = {}) {
-    loungeDetails = {
-      sofaUpholstery: values?.sofaUpholstery,
-      tvWall: values?.tvWall,
-      coffeeTop: values?.coffeeTop,
-      diningTop: values?.diningTop,
-    };
-    updateLoungeDetails();
-    refreshFastMaterials();
-    invalidate?.();
+    loungeDetails = values ?? {};
+    const updated = updateLoungeDetails();
+    if (updated) invalidate?.();
+    return updated;
   }
 
   let overview = false;
@@ -1404,32 +1469,46 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   function setDesign(choice, zone = 'all', options = {}) {
     const design = Object.hasOwn(variants, choice) ? choice : 'quiet';
     const variant = variants[design];
+    const fast = [];
+    let paletteChanged = false;
     if (zone === 'all' || zone === 'kitchen') {
-      activeDesign.kitchen = design;
-      kitchenFrame.color.set(variant.colors.frame);
-      kitchenBrass.color.set(variant.colors.brass);
-      diningSeat.color.set(variant.colors.oat);
-      applyFinish(cabinet, finishFrom[variant.cabinet], variant.cabinet === 'paint' ? 0x8b9276 : 0xffffff);
-      applyFinish(diningWood, finishFrom[variant.furniture], design === 'botanical' ? 0xd2c39f : 0xffffff);
-      applyDetails({}, design);
+      if (activeDesign.kitchen !== design) {
+        activeDesign.kitchen = design;
+        kitchenFrame.color.set(variant.colors.frame);
+        kitchenBrass.color.set(variant.colors.brass);
+        diningSeat.color.set(variant.colors.oat);
+        applyFinish(cabinet, finishFrom[variant.cabinet], variant.cabinet === 'paint' ? 0x8b9276 : 0xffffff);
+        applyFinish(diningWood, finishFrom[variant.furniture], design === 'botanical' ? 0xd2c39f : 0xffffff);
+        fast.push(kitchenBrass, cabinet, diningWood);
+        paletteChanged = true;
+      }
+      if (!options.deferDetails) applyDetails({}, design);
     }
     if (zone === 'all' || zone === 'living') {
-      const resetLayout = options.resetLayout ?? design !== activeDesign.living;
-      activeDesign.living = design;
-      for (const [name, color] of Object.entries(variant.colors)) tinted[name].color.set(color);
-      applyFinish(furnitureWood, finishFrom[variant.furniture], design === 'botanical' ? 0xd2c39f : 0xffffff);
-      applyFinish(consoleStone, materials.limestone, { quiet: 0xf0e7d4, atelier: 0xe2ccac, botanical: 0xede3bb }[design]);
-      applyFinish(travertine, materials.limestone, design === 'botanical' ? 0xe1d4ac : 0xf1e3ce);
-      travertine.roughness = 0.59;
-      if (resetLayout) {
+      const livingChanged = activeDesign.living !== design;
+      if (livingChanged) {
+        activeDesign.living = design;
+        for (const [name, material] of Object.entries(tinted)) material.color.set(variant.colors[name]);
+        applyFinish(furnitureWood, finishFrom[variant.furniture], design === 'botanical' ? 0xd2c39f : 0xffffff);
+        applyFinish(consoleStone, materials.limestone, { quiet: 0xf0e7d4, atelier: 0xe2ccac, botanical: 0xede3bb }[design]);
+        applyFinish(travertine, materials.limestone, design === 'botanical' ? 0xe1d4ac : 0xf1e3ce);
+        travertine.roughness = 0.59;
+        fast.push(...Object.values(tinted), furnitureWood, consoleStone, travertine);
+        paletteChanged = true;
+      }
+      if (options.resetLayout ?? livingChanged) {
+        const changed = Object.keys(furniture).filter(id => current[id] !== variant.layout[id]);
         Object.assign(current, variant.layout);
-        for (const id of Object.keys(furniture)) positionFurniture(id);
+        if (changed.includes('sofa') && !changed.includes('coffee')) changed.push('coffee');
+        for (const id of changed) positionFurniture(id);
       }
     }
-    for (const { material, maps, zone: artZone } of artMaterials) material.map = maps[activeDesign[artZone]];
-    updateLoungeDetails();
-    refreshFastMaterials();
-    updateVisibility();
+    if (paletteChanged) {
+      for (const { material, maps, zone: artZone } of artMaterials) material.map = maps[activeDesign[artZone]];
+      refreshFastMaterials(fast);
+      updateVisibility();
+    }
+    if (!options.deferDetails) updateLoungeDetails();
   }
 
   setDesign('quiet');
@@ -1444,7 +1523,9 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
       applyQuality();
     },
     setOverview(isOverview) {
-      overview = Boolean(isOverview);
+      const next = Boolean(isOverview);
+      if (next === overview) return;
+      overview = next;
       updateVisibility();
     },
   };
@@ -1480,11 +1561,13 @@ function batchFurniture(THREE, room) {
     const pos = new Float32Array(vertices * 3);
     const normal = new Float32Array(vertices * 3);
     const uv = new Float32Array(vertices * 2);
+    const secondaryUV = sources.some(({ geometry }) => geometry.hasAttribute('uv1')) ? new Float32Array(vertices * 2) : null;
+    const colors = items[0].material.vertexColors ? new Float32Array(vertices * 3) : null;
     const index = vertices > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
     let offset = 0;
     let indexOffset = 0;
     for (const { mesh, geometry } of sources) {
-      const { position, normal: normals, uv: texcoords } = geometry.attributes;
+      const { position, normal: normals, uv: texcoords, uv1 = texcoords } = geometry.attributes;
       const sourceIndices = geometry.index;
       matrix.multiplyMatrices(worldToRoom, mesh.matrixWorld);
       normalMatrix.getNormalMatrix(matrix);
@@ -1493,6 +1576,11 @@ function batchFurniture(THREE, room) {
         local.fromBufferAttribute(normals, i).applyNormalMatrix(normalMatrix).toArray(normal, (offset + i) * 3);
         uv[(offset + i) * 2] = texcoords.getX(i);
         uv[(offset + i) * 2 + 1] = texcoords.getY(i);
+        if (secondaryUV) {
+          secondaryUV[(offset + i) * 2] = uv1.getX(i);
+          secondaryUV[(offset + i) * 2 + 1] = uv1.getY(i);
+        }
+        if (colors) mesh.userData.tint.toArray(colors, (offset + i) * 3);
       }
       const count = sourceIndices?.count ?? position.count;
       for (let i = 0; i < count; i++) index[indexOffset++] = offset + (sourceIndices ? sourceIndices.getX(i) : i);
@@ -1503,6 +1591,8 @@ function batchFurniture(THREE, room) {
     geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geo.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
     geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    if (secondaryUV) geo.setAttribute('uv1', new THREE.BufferAttribute(secondaryUV, 2));
+    if (colors) geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
     geo.setIndex(new THREE.BufferAttribute(index, 1));
     return geo;
   }

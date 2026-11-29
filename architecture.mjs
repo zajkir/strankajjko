@@ -10,6 +10,7 @@ export function buildArchitecture(ctx) {
   const terrace = new THREE.Group();
   const floorMeshes = [];
   const balconyDecks = [];
+  const staticBatches = new Map([scene, walls, cutaway, ceilings, terrace].map(group => [group, new Map()]));
   scene.add(walls, cutaway, ceilings, terrace);
   cutaway.visible = false;
 
@@ -114,6 +115,13 @@ export function buildArchitecture(ctx) {
     item.castShadow = shadow;
     item.receiveShadow = true;
     parent.add(item);
+    const byFinish = staticBatches.get(parent);
+    if (byFinish && !material.transparent) {
+      const region = parent === walls ? (z < -0.39 ? 'north' : x > 4.49 ? 'centre' : 'west') : '';
+      const key = `${material.uuid}:${Number(shadow)}:${region}`;
+      if (!byFinish.has(key)) byFinish.set(key, []);
+      byFinish.get(key).push(item);
+    }
     return item;
   }
 
@@ -224,6 +232,7 @@ export function buildArchitecture(ctx) {
     const pivot = new THREE.Group();
     pivot.position.set(x, 0, z);
     walls.add(pivot);
+    staticBatches.set(pivot, new Map());
     if (glazed) {
       const frameWidth = 0.046;
       for (const edge of [frameWidth / 2, width - frameWidth / 2]) box(pivot, frame, edge, top / 2, 0, frameWidth, top - 0.045, 0.054);
@@ -377,13 +386,28 @@ export function buildArchitecture(ctx) {
     roundTerracePiece(10.90, -4.703, 0.146, 0.423, 'balcony-seat'),
   ];
 
-  for (const [x, z] of [[0.58, 3.81], [3.55, 1.04], [5.10, 0.59], [6.68, 0.72], [5.59, 2.33], [5.18, 4.17], [9.21, -2.67]]) {
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.026, 20), fixtureFrame);
-    ring.position.set(x, height - 0.008, z);
-    const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.017, 16), mat('#fff0c6'));
-    lens.position.y = -0.014;
-    ring.add(lens);
-    ceilings.add(ring);
+  const fixturePositions = [[0.58, 3.81], [3.55, 1.04], [5.10, 0.59], [6.68, 0.72], [5.59, 2.33], [5.18, 4.17], [9.21, -2.67]];
+  const fixturePose = new THREE.Matrix4();
+  const fixtureParts = [
+    [new THREE.CylinderGeometry(0.068, 0.068, 0.026, 20), fixtureFrame, height - 0.008],
+    [new THREE.CylinderGeometry(0.045, 0.045, 0.017, 16), mat('#fff0c6'), height - 0.022],
+  ];
+  for (const [geometry, material, y] of fixtureParts) {
+    const instances = new THREE.InstancedMesh(geometry, material, fixturePositions.length);
+    fixturePositions.forEach(([x, z], index) => instances.setMatrixAt(index, fixturePose.makeTranslation(x, y, z)));
+    instances.computeBoundingSphere();
+    ceilings.add(instances);
+  }
+
+  for (const [group, byFinish] of staticBatches) {
+    for (const meshes of byFinish.values()) {
+      if (meshes.length < 2) continue;
+      const batch = new THREE.Mesh(mergeArchitectureBoxes(THREE, meshes), meshes[0].material);
+      batch.castShadow = meshes[0].castShadow;
+      batch.receiveShadow = true;
+      group.remove(...meshes);
+      group.add(batch);
+    }
   }
 
   return {
@@ -432,4 +456,36 @@ export function buildArchitecture(ctx) {
       railingFinish.metalness = rail.metalness;
     },
   };
+}
+
+function mergeArchitectureBoxes(THREE, meshes) {
+  const vertexCount = meshes.reduce((sum, mesh) => sum + mesh.geometry.attributes.position.count, 0);
+  const indexCount = meshes.reduce((sum, mesh) => sum + mesh.geometry.index.count, 0);
+  const positions = new Float32Array(vertexCount * 3);
+  const normals = new Float32Array(vertexCount * 3);
+  const uvs = new Float32Array(vertexCount * 2);
+  const indices = vertexCount > 65535 ? new Uint32Array(indexCount) : new Uint16Array(indexCount);
+  let vertex = 0;
+  let index = 0;
+  for (const mesh of meshes) {
+    const { position: placement, scale } = mesh;
+    const { position, normal, uv } = mesh.geometry.attributes;
+    normals.set(normal.array, vertex * 3);
+    uvs.set(uv.array, vertex * 2);
+    for (let local = 0; local < position.count; local++) {
+      const offset = (vertex + local) * 3;
+      positions[offset] = placement.x + scale.x * position.getX(local);
+      positions[offset + 1] = placement.y + scale.y * position.getY(local);
+      positions[offset + 2] = placement.z + scale.z * position.getZ(local);
+    }
+    for (const local of mesh.geometry.index.array) indices[index++] = vertex + local;
+    vertex += position.count;
+  }
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  merged.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  merged.setIndex(new THREE.BufferAttribute(indices, 1));
+  merged.computeBoundingSphere();
+  return merged;
 }

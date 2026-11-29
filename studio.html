@@ -71,16 +71,27 @@
 
   <main class="workspace">
     <div class="workspace-heading">
-      <div>
+      <div class="workspace-title">
         <p class="eyebrow heading-kicker">3D interiérová štúdia</p>
         <h1>Interiér bytu 06</h1>
       </div>
-      <div class="segmented view-toggle" role="group" aria-label="Pohľad">
-        <button type="button" id="mode-walk" data-mode="walk" class="is-active" aria-pressed="true"><svg><use href="#i-walk"/></svg>Prehliadka</button>
-        <button type="button" id="mode-overview" data-mode="overview" aria-pressed="false"><svg><use href="#i-overview"/></svg>3D zhora</button>
-        <button type="button" id="mode-plan" data-mode="plan" aria-pressed="false"><svg><use href="#i-plan"/></svg>Pôdorys</button>
-        <button type="button" id="mode-compare" data-mode="compare" aria-pressed="false"><svg><use href="#i-compare"/></svg>Porovnať</button>
-        <button type="button" id="mode-gallery" data-mode="gallery" aria-pressed="false" aria-label="Fotogaléria"><svg><use href="#i-gallery"/></svg><span class="gallery-mode-wide">Fotogaléria</span><span class="gallery-mode-small" aria-hidden="true">Fotky</span></button>
+      <div class="workspace-controls">
+        <div class="segmented view-toggle" role="group" aria-label="Pohľad">
+          <button type="button" id="mode-walk" data-mode="walk" class="is-active" aria-pressed="true"><svg><use href="#i-walk"/></svg>Prehliadka</button>
+          <button type="button" id="mode-overview" data-mode="overview" aria-pressed="false"><svg><use href="#i-overview"/></svg>3D zhora</button>
+          <button type="button" id="mode-plan" data-mode="plan" aria-pressed="false"><svg><use href="#i-plan"/></svg>Pôdorys</button>
+          <button type="button" id="mode-compare" data-mode="compare" aria-pressed="false"><svg><use href="#i-compare"/></svg>Porovnať</button>
+          <button type="button" id="mode-gallery" data-mode="gallery" aria-pressed="false" aria-label="Fotogaléria"><svg><use href="#i-gallery"/></svg><span class="gallery-mode-wide">Fotogaléria</span><span class="gallery-mode-small" aria-hidden="true">Fotky</span></button>
+        </div>
+        <div class="quality-inline" id="quality-tools">
+          <label for="quality-setting"><svg aria-hidden="true"><use href="#i-settings"/></svg>Grafika</label>
+          <select id="quality-setting" aria-describedby="quality-description">
+            <option value="auto">Automatická</option>
+            <option value="high">Vysoká</option>
+            <option value="lite">Úsporná</option>
+          </select>
+          <span id="quality-description" class="visually-hidden">Úsporná kvalita znižuje záťaž pri pohybe. Automatická kvalita prispôsobuje vykreslenie zariadeniu.</span>
+        </div>
       </div>
     </div>
 
@@ -362,17 +373,6 @@
                 <div id="budget-summary" class="budget-summary"></div>
               </div>
             </details>
-            <details id="quality-tools" class="tool-drawer">
-              <summary><svg><use href="#i-overview"/></svg><span>Grafika a výkon</span><svg class="drawer-chevron"><use href="#i-chevron"/></svg></summary>
-              <div class="tool-content">
-                <label class="tool-field" for="quality-setting"><span>Kvalita vykreslenia</span><select id="quality-setting" aria-describedby="quality-description">
-                  <option value="auto">Automatická</option>
-                  <option value="high">Vysoká</option>
-                  <option value="lite">Úsporná</option>
-                </select></label>
-                <p class="field-status" id="quality-description">Automatická kvalita prispôsobí záťaž pri chôdzi a po zastavení vykreslí ostrejší obraz.</p>
-              </div>
-            </details>
           </div>
         </section>
       </aside>
@@ -388,6 +388,7 @@
         <div><dt>2D pôdorys</dt><dd>Pozri si dispozíciu bytu č. 6, výmeru miestností a balkón. V pôdoryse sa dá merať pomocou pravítka.</dd></div>
         <div><dt>Porovnanie a fotogaléria</dt><dd>Porovnaj návrhy z rovnakej pozície. Z obrázkov v galérii môžeš prejsť do miestnosti v 3D.</dd></div>
         <div><dt>Meranie</dt><dd>Zapni ikonu pravítka a vyznač dva body v 2D pôdoryse alebo v 3D pohľade.</dd></div>
+        <div><dt>Grafika</dt><dd>Úsporný režim znižuje záťaž pri pohybe. Vysoký režim sa hodí na detailné zábery.</dd></div>
         <div><dt>Detailné úpravy</dt><dd>Vyber miestnosť a dolaď jej povrchy alebo vybavenie. Obnovením sa jej detaily vrátia k vybranému návrhu.</dd></div>
         <div><dt>Úpravy a export</dt><dd>Pod nástrojmi nájdeš polohy nábytku, svetlá, uložené kombinácie a export PNG alebo PDF.</dd></div>
       </dl>
