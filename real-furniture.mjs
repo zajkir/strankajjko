@@ -21,9 +21,6 @@ export const REAL_ASSETS = Object.freeze({
   bathtub: { url:'https://cdn.mint.gg/owned-artifacts/302f97efb09e0cd6852d8c1b64ceb3beb027db0ec27a2624dcdee6df29a763f8', name:'Moderná voľne stojaca vaňa', source:'Mint / CC0' },
   toilet: { url:'https://cdn.mint.gg/owned-artifacts/056ffb58e30d86aed2e24926770f91b96745c662cf30c6e5a03c1b8ad5021c37', name:'Porcelánové WC', source:'Mint / CC0' },
   vanity: { url:'https://cdn.mint.gg/owned-artifacts/42e8a2c456a47e0a19520e146522a9937aff7b6c9971aef6d8427d0fc8fff960', name:'Kúpeľňová skrinka s umývadlom', source:'Mint / CC0' },
-  // Corner wall-hung basin is a real fixture with no floor pedestal, unlike
-  // the previous GLB, which was unsuitable for this compact WC.
-  smallSink: { url:'https://files.innerscene.com/library/corner-basin-corner-wall-basin-abaf710d/2f29ca6643d6ca73c5d6/wall-hung-corner-basin.glb', name:'Nástenné rohové umývadlo', source:'Innerscene / CC0' },
   oven: { url:'https://files.innerscene.com/library/built-in-single-oven-2eb3feda/37f66df2b4597030fc9b/built-in-single-oven.glb', name:'Vstavaná rúra', source:'Innerscene / CC0' },
   hob: { url:'https://files.innerscene.com/library/induct-four-cooking-appliance-7d158c11/d228b62a1c5def821be4/induction-cooktop.glb', name:'Indukčná varná doska', source:'Innerscene / CC0' },
 });
