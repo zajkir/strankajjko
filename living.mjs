@@ -129,7 +129,9 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   }
 
   function cabinetFace(w, h, d, x, y, z, parent) {
-    return finishedPanel(w, h, d, 0.0018, cabinetFront, x, y, z, parent);
+    // Real manufactured door panels have a readable, softly radiused edge.
+    const radius = Math.min(0.0055, w * 0.12, h * 0.12, d * 0.16);
+    return finishedPanel(w, h, d, radius, cabinetFront, x, y, z, parent);
   }
 
   const pullCache = new Map();
@@ -366,6 +368,68 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   cabinetFace(0.612, 0.715, 0.023, 0.523, 0.464, 0.796);
   box(0.594, 0.076, 0.031, gasket, 0.524, 0.047, 0.778);
   cabinetPull(0.144, 0.523, 0.779, 0.808, 'front', kitchen);
+  // A complete countertop espresso station: shaped metal housing, controls,
+  // portafilter, drip-tray and an actual hollow ceramic demitasse cup.
+  // Built as meshes at real scale; no flat billboard or photographic overlay.
+  const espressoSteel = new THREE.MeshPhysicalMaterial({
+    color: 0x4b4944, metalness: 0.89, roughness: 0.26,
+    clearcoat: 0.08, envMapIntensity: 1.18,
+    name: 'Nerezový povrch kávovaru',
+  });
+  const espressoBlack = new THREE.MeshPhysicalMaterial({
+    color: 0x1e2221, metalness: 0.28, roughness: 0.33,
+    clearcoat: 0.44, clearcoatRoughness: 0.19,
+  });
+  const espressoGlass = new THREE.MeshPhysicalMaterial({
+    color: 0x6c736e, metalness: 0.28, roughness: 0.15,
+    clearcoat: 0.55, transparent: true, opacity: 0.86,
+  });
+  const appliance = new THREE.Group();
+  appliance.name = 'Prémiový pákový kávovar';
+  kitchen.add(appliance);
+  finishedPanel(0.213, 0.229, 0.160, 0.027,
+    espressoSteel, 0.311, 1.026, 0.211, appliance);
+  finishedPanel(0.195, 0.166, 0.011, 0.012,
+    espressoBlack, 0.311, 1.034, 0.295, appliance, false);
+  for (const xx of [0.258, 0.309, 0.360]) {
+    const selector = cylinder(0.016, 0.016, 0.008, espressoSteel,
+      xx, 1.087, 0.303, appliance, 24, false);
+    selector.rotation.x = Math.PI / 2;
+    const darkCore = cylinder(0.009, 0.009, 0.003, espressoBlack,
+      xx, 1.087, 0.310, appliance, 18, false);
+    darkCore.rotation.x = Math.PI / 2;
+  }
+  // Portafilter, handle and removable filter cup, all with true round geometry.
+  const portafilter = cylinder(0.039, 0.042, 0.033, espressoSteel,
+    0.311, 0.980, 0.303, appliance, 32, false);
+  branch([[0.311, 0.973, 0.313], [0.311, 0.968, 0.346],
+    [0.311, 0.969, 0.403]], 0.012, espressoBlack, appliance, false);
+  cylinder(0.039, 0.039, 0.009, espressoSteel,
+    0.311, 0.927, 0.339, appliance, 32, false);
+  const grill = finishedPanel(0.172, 0.009, 0.115, 0.004, espressoSteel,
+    0.311, 0.920, 0.343, appliance, false);
+  for (let index = -3; index <= 3; index++) {
+    box(0.003, 0.0018, 0.084, espressoBlack,
+      0.311 + index * 0.018, 0.9256, 0.341, appliance, false);
+  }
+  // Fine glass water level, chrome steam tube and cup with a modelled interior.
+  finishedPanel(0.014, 0.106, 0.006, 0.0025,
+    espressoGlass, 0.395, 1.032, 0.224, appliance, false);
+  branch([[0.218, 1.035, 0.255], [0.202, 1.001, 0.292],
+    [0.201, 0.950, 0.307]], 0.0062, espressoSteel, appliance, false);
+  const cupProfile = [
+    [0.028, 0.000], [0.034, 0.006], [0.041, 0.047],
+    [0.039, 0.054], [0.034, 0.052], [0.026, 0.008],
+  ].map(([rr,yy]) => new THREE.Vector2(rr, yy));
+  const espressoCup = new THREE.Group();
+  espressoCup.position.set(0.311, 0.927, 0.340);
+  appliance.add(espressoCup);
+  put(new THREE.LatheGeometry(cupProfile, 32), porcelain, 0, 0, 0,
+    espressoCup, false, new THREE.LatheGeometry(cupProfile, 12));
+  const cupHandle = put(new THREE.TorusGeometry(0.021, 0.006, 8, 22, Math.PI * 1.50),
+    porcelain, 0.050, 0.031, 0, espressoCup, false);
+  cupHandle.rotation.z = -Math.PI / 2;
+
   backsplashBox(0.64, 0.33, 0.020, 0.522, 1.071, 0.023);
   horizontalShape(0.27, 0.20, 0.032, cabinet, 0.516, 0.934, 0.448, kitchen, 0.045).rotation.z = 0.11;
   cylinder(0.054, 0.042, 0.071, ceramic, 0.514, 0.988, 0.453, kitchen, 24);
