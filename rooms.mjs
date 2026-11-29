@@ -1,4 +1,5 @@
 import { bathTubWall } from './plan.mjs';
+import { mountRealAsset } from './real-furniture.mjs';
 
 export function furnishRooms(ctx) {
   const kit = makeRoomKit(ctx);
@@ -842,6 +843,33 @@ function makeBedroom(kit) {
   }
 
   const bedGroup = collect(bedStart);
+  // This independently transformed holder replaces the entire old bed geometry.
+  // It follows the same assembly transform so theme and layout changes remain
+  // correct. Existing built-in night lamps remain untouched.
+  const realBed = new THREE.Group();
+  realBed.name = 'Reálna 3D posteľ a nočné stolíky';
+  realBed.visible = false;
+  scene.add(realBed);
+  bedModels.choices.push({ id: 'real', label: 'Realistická posteľ (GLB CC0)', parts: [realBed] });
+  const originalBedApply = bedModels.apply;
+  bedModels.apply = id => {
+    const ok = originalBedApply(id);
+    if (ok) bedGroup.visible = id !== 'real';
+    return ok;
+  };
+  void mountRealAsset(THREE, {
+    key: 'bed', parent: realBed, position: [x, 0, 5.49],
+    size: [1.91, 1.15, 2.20], yaw: 0, priority: true,
+    onReady() { kit.setFurnitureModel('bed', 'real'); },
+  });
+  for (const sign of [-1, 1]) {
+    const near = x + sign * 1.165;
+    void mountRealAsset(THREE, {
+      key: 'bedside', parent: realBed,
+      position: [near, 0, 4.625 + (sign < 0 ? 0.565 : 0)],
+      size: [0.39, 0.61, 0.40], yaw: sign < 0 ? Math.PI : 0,
+    });
+  }
   makeBedroomAccents(kit);
   makeCurtains(kit, -4.025, 5.64, 7.46);
 
@@ -890,6 +918,23 @@ function makeBedroom(kit) {
   const chairBounds = movableBlock(8.56, 5.40, 9.075, 5.90);
   describeFurniture('desk', 'Pracovný stôl', [1.19, 0.54, 0.80], deskBounds);
   const chairGroup = collect(chairStart);
+  const realDesk = new THREE.Group();
+  const realChair = new THREE.Group();
+  realDesk.name = 'Realistický pracovný stôl GLB';
+  realChair.name = 'Realistická pracovná stolička GLB';
+  scene.add(realDesk, realChair);
+  void mountRealAsset(THREE, {
+    key: 'officeDesk', parent: realDesk,
+    position: [9.335, 0, 5.64], size: [0.57, 0.76, 1.18],
+    yaw: Math.PI / 2, priority: true,
+    onReady() { deskGroup.visible = false; kit.refreshReflections?.(); },
+  });
+  void mountRealAsset(THREE, {
+    key: 'officeChair', parent: realChair,
+    position: [chairX, 0, 5.64], size: [0.43, 0.89, 0.48],
+    yaw: -Math.PI / 2, priority: true,
+    onReady() { chairGroup.visible = false; kit.refreshReflections?.(); },
+  });
   let bedroomDesign = 'quiet';
   let bedPosition = 'preset';
 
@@ -902,6 +947,9 @@ function makeBedroom(kit) {
       const center = bedroomDesign === 'atelier' ? 8.58 : 8.42;
       moveAssembly(THREE, bedGroup, bedObstacles, 0, center - x + offset, -8.257);
     }
+    // Align the imported bed with the same design-dependent transformation.
+    realBed.position.copy(bedGroup.position);
+    realBed.rotation.copy(bedGroup.rotation);
     rugGroup.position.x = 8.40 - 0.94 * x + offset * 0.62;
   }
 
@@ -918,6 +966,11 @@ function makeBedroom(kit) {
     const deskZ = { quiet: -2.27, atelier: -3.13, botanical: -2.48 }[design];
     moveAssembly(THREE, deskGroup, [deskBounds], Math.PI, 14.497, 5.64 + deskZ);
     moveAssembly(THREE, chairGroup, [chairBounds], Math.PI, 14.355, 5.64 + deskZ);
+    // Both GLB replacements follow original no-collision workstations.
+    realDesk.position.copy(deskGroup.position);
+    realDesk.rotation.copy(deskGroup.rotation);
+    realChair.position.copy(chairGroup.position);
+    realChair.rotation.copy(chairGroup.rotation);
   });
 
   const pendant = material(0xe8d6b6, {
