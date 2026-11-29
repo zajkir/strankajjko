@@ -1475,20 +1475,32 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
     sand: { color: 0xd8c7ad, metalness: 0.02, roughness: 0.66, source: materials.sandMarble ?? materials.limestone },
   };
 
+  // Entirely revised kitchen palette: satin-painted doors, pale quartz worktop
+  // and glazed zellige tiles. All three designs are distinct from the former
+  // dark-stained wooden kitchen; user detail overrides remain available.
+  const kitchenRefresh = {
+    quiet: { front: 'sage', counter: 'quartz', splash: 'ivory-tile',
+      hardware: 'nickel', faucet: 'nickel', appliance: 'steel', sink: 'steel' },
+    atelier: { front: 'ivory', counter: 'limestone', splash: 'sage-tile',
+      hardware: 'black', faucet: 'black', appliance: 'steel', sink: 'graphite' },
+    botanical: { front: 'oak', counter: 'quartz', splash: 'ivory-tile',
+      hardware: 'nickel', faucet: 'nickel', appliance: 'steel', sink: 'steel' },
+  };
   let kitchenSelection;
   function applyDetails(values = {}, kitchenDesign = activeDesign.kitchen) {
     const design = Object.hasOwn(variants, kitchenDesign) ? kitchenDesign : activeDesign.kitchen;
     const variant = variants[design];
+    const base = kitchenRefresh[design];
     const selected = {
       design,
-      front: detailOption(fronts, values?.kitchenFronts) ? values.kitchenFronts : undefined,
-      counter: detailOption(counterFinishes, values?.kitchenWorktop) ? values.kitchenWorktop : undefined,
+      front: Object.hasOwn(fronts, values?.kitchenFronts) ? values.kitchenFronts : base.front,
+      counter: Object.hasOwn(counterFinishes, values?.kitchenWorktop) ? values.kitchenWorktop : base.counter,
       splash: values?.kitchenBacksplash === 'matching' || Object.hasOwn(tileColors, values?.kitchenBacksplash)
-        ? values.kitchenBacksplash : undefined,
-      hardware: detailOption(handles, values?.kitchenHandles) ? values.kitchenHandles : undefined,
-      appliance: detailOption(appliances, values?.kitchenAppliances) ? values.kitchenAppliances : 'black',
-      faucet: detailOption(handles, values?.kitchenFaucet) ? values.kitchenFaucet : undefined,
-      sink: detailOption(sinks, values?.kitchenSink) ? values.kitchenSink : 'steel',
+        ? values.kitchenBacksplash : base.splash,
+      hardware: Object.hasOwn(handles, values?.kitchenHandles) ? values.kitchenHandles : base.hardware,
+      appliance: Object.hasOwn(appliances, values?.kitchenAppliances) ? values.kitchenAppliances : base.appliance,
+      faucet: Object.hasOwn(handles, values?.kitchenFaucet) ? values.kitchenFaucet : base.faucet,
+      sink: Object.hasOwn(sinks, values?.kitchenSink) ? values.kitchenSink : base.sink,
     };
     const designChanged = kitchenSelection?.design !== design;
     const changed = key => designChanged || kitchenSelection[key] !== selected[key];
@@ -2007,7 +2019,12 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
         activeDesign.kitchen = design;
         kitchenFrame.color.set(variant.colors.frame);
         diningSeat.color.set(variant.colors.oat);
-        applyFinish(cabinet, finishFrom[variant.cabinet], variant.cabinet === 'paint' ? 0x8b9276 : 0xffffff);
+        // Recolour the *carcass*, not just the doors: the previous dark
+        // wood cabinet edges stayed visible even with a light front chosen.
+        applyFinish(cabinet, null, {
+          quiet: 0xa1b19c, atelier: 0xe0d8cb, botanical: 0xd0c4a8,
+        }[design]);
+        cabinet.roughness = 0.78;
         applyFinish(diningWood, finishFrom[variant.furniture], design === 'botanical' ? 0xd2c39f : 0xffffff);
         fast.push(kitchenBrass, cabinet, diningWood);
         paletteChanged = true;

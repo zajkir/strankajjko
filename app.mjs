@@ -1,10 +1,10 @@
-import { balconyLevel, ceilingHeight, partitions, planCenter, renderPlan, roomDetails, sourceDimensions, withinPlan, zoneAt } from './plan.mjs';
-import { designs, zones, loadStudio, storeStudio, normalizeStudio } from './studio.mjs';
+import { balconyLevel, ceilingHeight, partitions, planCenter, renderPlan, roomDetails, sourceDimensions, withinPlan, zoneAt } from './plan.mjs?rev=20261129-layout2';
+import { designs, zones, loadStudio, storeStudio, normalizeStudio } from './studio.mjs?rev=20261129-layout2';
 import { createStudioTools, planForExport } from './studio-tools.mjs';
 import { createMeasurement } from './measurement.mjs';
 import { createFrameBudget, deviceProfile, displayPlan, sampleFrameBudget } from './display-quality.mjs';
 import { createDetailEditor } from './detail-editor.mjs';
-import { featureViews } from './feature-views.mjs?rev=wc-chair-fix-20261129';
+import { featureViews } from './feature-views.mjs?rev=20261129-layout2';
 
 const byId = id => document.getElementById(id);
 const viewport = byId('viewport') ?? byId('stage');
@@ -78,9 +78,9 @@ async function initialize() {
     { furnishLiving }, { furnishRooms }, { buildExterior }, { prepareRenderPipeline, prepareMotionMaterials, makeEnvironment }] = await Promise.all([
     import('./vendor/three.module.min.js'),
     import('./materials.mjs'),
-    import('./architecture.mjs'),
-    import('./living.mjs?rev=9f4f99e'),
-    import('./rooms.mjs?rev=wc-chair-fix-20261129'),
+    import('./architecture.mjs?rev=20261129-layout2'),
+    import('./living.mjs?rev=20261129-layout2'),
+    import('./rooms.mjs?rev=20261129-layout2'),
     import('./exterior.mjs'),
     import('./rendering.mjs'),
   ]);
@@ -245,8 +245,8 @@ async function initialize() {
     { id: 'kitchen', x: 3.60, z: 3.22, lookX: 1.37, lookZ: 4.09, pitch: -0.107 },
     // Stand away from the desk lamp; the previous shot exaggerated its size
     // because the lens was only half a metre away from the work area.
-    { id: 'bedroom', x: 6.43, z: -1.80, lookX: 8.40, lookZ: -2.72, pitch: -0.072 },
-    { id: 'bathroom', x: 5.68, z: 1.72, lookX: 5.35, lookZ: 2.60, pitch: -0.16 },
+    { id: 'bedroom', x: 8.46, z: -3.22, lookX: 6.23, lookZ: -2.64, pitch: -0.078 },
+    { id: 'bathroom', x: 5.62, z: 1.76, lookX: 6.07, lookZ: 2.78, pitch: -0.12 },
     { id: 'wc', x: 6.57, z: 0.305, lookX: 6.69, lookZ: 1.12, pitch: -0.20 },
     { id: 'hall', x: 4.90, z: 4.36, lookX: 5.58, lookZ: 3.85, pitch: -0.06 },
     { id: 'balcony', x: 6.92, z: -4.80, lookX: 9.39, lookZ: -5.86, pitch: -0.058 },

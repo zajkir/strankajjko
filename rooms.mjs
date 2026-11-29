@@ -1,4 +1,4 @@
-import { bathTubWall } from './plan.mjs';
+import { bathTubWall } from './plan.mjs?rev=20261129-layout2';
 import { mountRealAsset } from './real-furniture.mjs?rev=wc-chair-fix-20261129';
 
 export function furnishRooms(ctx) {
@@ -878,97 +878,65 @@ function makeBedroom(kit) {
 
   makeWardrobe(kit, walnut, brass);
 
-  const deskStart = scene.children.length;
-  box(walnut, 9.335, 0.754, 5.64, 0.54, 0.081, 1.19, 0.028);
-  for (const z of [5.16, 6.12]) {
-    box(charcoal, 9.16, 0.369, z, 0.041, 0.72, 0.042, 0.009);
-    box(charcoal, 9.53, 0.369, z, 0.041, 0.72, 0.042, 0.009);
-  }
-  box(charcoal, 9.22, 0.805, 5.55, 0.261, 0.022, 0.372, 0.007);
-  box(charcoal, 9.335, 0.931, 5.55, 0.024, 0.26, 0.372, 0.008).rotation.z = -0.12;
-  const display = material(0x54625e, { roughness: 0.34, emissive: 0x384843, emissiveIntensity: 0.12 });
-  box(display, 9.32, 0.938, 5.55, 0.010, 0.226, 0.34, 0.004).rotation.z = -0.12;
-  cylinder(brass, 9.42, 0.821, 6.097, 0.09, 0.029);
-  tube(brass, [[9.42, 0.83, 6.097], [9.44, 1.161, 6.097], [9.279, 1.226, 6.097], [9.23, 1.161, 6.097]], 0.025);
-  cylinder(charcoal, 9.23, 1.119, 6.097, 0.06, 0.121, 0.12);
-  light(9.16, 1.055, 6.097, 2.9, 0xffc281, 1.9, 'lamp-desk', 'Stolová lampa');
-  const deskGroup = collect(deskStart);
-
-  const chairStart = scene.children.length;
-  const chairX = 8.83;
-  box(sage, chairX, 0.465, 5.64, 0.423, 0.105, 0.467, 0.052);
-  const upholsteredBack = upholsteredChannel(sage, 0.416, 0.420, 0.119,
-    chairX - 0.187, 0.709, 5.64, 2.1);
-  upholsteredBack.rotation.z = -0.15;
-  // Delicate piping around the office chair back and a shaped lumbar pad.
-  const officeStitch = sage.clone();
-  officeStitch.color.multiplyScalar(0.78);
-  for (const z of [5.445, 5.833]) {
-    const edge = tube(officeStitch, [
-      [chairX - 0.113, 0.517, z], [chairX - 0.094, 0.704, z],
-      [chairX - 0.112, 0.896, z],
-    ], 0.0032, 22);
-    edge.castShadow = false;
-  }
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const leg = cylinder(walnut, chairX + sx * 0.15, 0.236, 5.64 + sz * 0.168, 0.029, 0.412, 0.021, 14);
-      leg.rotation.z = sx * 0.15;
-      leg.rotation.x = sz * 0.10;
+  // The former workstation and swivel chair are intentionally REMOVED.
+  // A 148cm built-in storage cabinet now occupies that corner of the bedroom.
+  // The wardrobe is positioned against the north wall, clear of the enlarged
+  // east-wall two-leaf window and the rotated bed.
+  const clothingWardrobe = new THREE.Group();
+  clothingWardrobe.name = 'Vysoká šatníková skriňa namiesto pracovného stola';
+  clothingWardrobe.position.set(9.16, 0, -1.61);
+  scene.add(clothingWardrobe);
+  const wardrobePaint = designFinish(
+    material(0xe1d7c7, { roughness: 0.68, metalness: 0 }),
+    { quiet: 0xd9d0bd, atelier: 0xb39c87, botanical: 0xa8ad97 }
+  );
+  const wardrobeInterior = oak.clone();
+  wardrobeInterior.roughness = 0.78;
+  const wardrobeBlack = material(0x312f2c, { roughness: 0.42, metalness: 0.32 });
+  // Rear casing, two structural sides, separate ceiling cap and floor plinth.
+  box(wardrobeInterior, 0, 1.19, 0.265, 1.48, 2.34, 0.026, 0.005, clothingWardrobe);
+  for (const xSide of [-0.727, 0.727])
+    box(wardrobeInterior, xSide, 1.185, 0, 0.027, 2.34, 0.54, 0.006, clothingWardrobe);
+  for (const y of [0.065, 2.342])
+    box(wardrobeInterior, 0, y, 0, 1.48, 0.044, 0.55, 0.006, clothingWardrobe);
+  box(wardrobeBlack, 0, 0.023, -0.10, 1.44, 0.045, 0.40, 0.002, clothingWardrobe);
+  for (const xShelf of [-0.486, 0, 0.486]) {
+    for (const y of [0.40, 0.80, 1.20, 1.62, 2.05]) {
+      box(wardrobeInterior, xShelf, y, 0.035, 0.465, 0.018, 0.465, 0.004, clothingWardrobe);
     }
   }
-  const deskBounds = movableBlock(9.06, 5.04, 9.6, 6.24);
-  const chairBounds = movableBlock(8.56, 5.40, 9.075, 5.90);
-  describeFurniture('desk', 'Pracovný stôl', [1.19, 0.54, 0.80], deskBounds);
-  const chairGroup = collect(chairStart);
-  // Rotate the original upholstered chair *around its seat centre*, not the
-  // room origin. Its backrest was on the desk side; the occupant faced the
-  // balcony rather than the desktop. The GLB receives the same 180° correction.
-  const chairSeat = new THREE.Group();
-  chairSeat.position.set(chairX, 0, 5.64);
-  chairSeat.rotation.y = Math.PI;
-  for (const part of [...chairGroup.children]) {
-    part.position.x -= chairX;
-    part.position.z -= 5.64;
-    chairSeat.add(part);
+  // Three independent doors create credible panel reveals without needing
+  // a high-triangle external model or any additional network requests.
+  for (let i = 0; i < 3; i++) {
+    const xDoor = (i - 1) * 0.485;
+    box(wardrobePaint, xDoor, 1.18, -0.274, 0.478, 2.21, 0.024, 0.009, clothingWardrobe);
+    box(wardrobeBlack, xDoor + (i === 0 ? 0.195 : -0.194), 1.14,
+      -0.297, 0.013, 0.342, 0.018, 0.005, clothingWardrobe);
+    box(brass, xDoor, 2.304, -0.289, 0.43, 0.003, 0.006, 0.001, clothingWardrobe).castShadow = false;
   }
-  chairGroup.add(chairSeat);
+  const bedroomWardrobeBounds = kit.movableBlock(8.41, -1.925, 9.91, -1.305);
+  kit.describeFurniture('bedroom-wardrobe', 'Vysoká šatníková skriňa',
+    [1.48, 0.56, 2.35], bedroomWardrobeBounds);
 
-  const realDesk = new THREE.Group();
-  const realChair = new THREE.Group();
-  realDesk.name = 'Realistický pracovný stôl GLB';
-  realChair.name = 'Realistická pracovná stolička GLB';
-  scene.add(realDesk, realChair);
-  void mountRealAsset(THREE, {
-    key: 'officeDesk', parent: realDesk,
-    position: [9.335, 0, 5.64], size: [0.57, 0.76, 1.18],
-    yaw: Math.PI / 2, priority: true,
-    onReady() { deskGroup.visible = false; kit.refreshReflections?.(); },
-  });
-  void mountRealAsset(THREE, {
-    key: 'officeChair', parent: realChair,
-    position: [chairX, 0, 5.64], size: [0.43, 0.89, 0.48],
-    // Combined with the room's 180° assembly rotation, this faces the seat
-    // toward the desk and keeps the backrest behind the occupant.
-    yaw: Math.PI / 2, priority: true,
-    onReady() { chairGroup.visible = false; kit.refreshReflections?.(); },
-  });
   let bedroomDesign = 'quiet';
   let bedPosition = 'preset';
 
   function placeBed(position) {
     bedPosition = position;
-    const offset = bedPosition === 'offset' ? (bedroomDesign === 'quiet' ? -0.14 : -0.20) : 0;
-    if (bedroomDesign === 'botanical') {
-      moveAssembly(THREE, bedGroup, bedObstacles, Math.PI, 8.61 + x + offset, 2.927);
-    } else {
-      const center = bedroomDesign === 'atelier' ? 8.58 : 8.42;
-      moveAssembly(THREE, bedGroup, bedObstacles, 0, center - x + offset, -8.257);
-    }
-    // Align the imported bed with the same design-dependent transformation.
+    const offset = bedPosition === 'offset' ? -0.13 : 0;
+    // Rotate 90°: headboard faces the WEST solid wall (x≈4.88),
+    // away from the bedroom balcony opening on the south side.
+    // Rotation maps old local headboard z≈4.23 to world x≈5.12.
+    const sideShift = bedroomDesign === 'atelier' ? 0.035 : 0;
+    moveAssembly(THREE, bedGroup, bedObstacles, Math.PI / 2,
+      0.89 + sideShift, 4.22 + offset);
     realBed.position.copy(bedGroup.position);
     realBed.rotation.copy(bedGroup.rotation);
-    rugGroup.position.x = 8.40 - 0.94 * x + offset * 0.62;
+    // The original rug belonged to the old bed orientation. Rotate and
+    // re-centre it too, with a shorter width to stay off the balcony threshold.
+    rugGroup.scale.set(0.77, 1, 0.74);
+    rugGroup.rotation.y = Math.PI / 2;
+    rugGroup.position.set(2.051 + sideShift, 0, 2.64 + offset);
   }
 
   describeFurniture('bed', 'Manželská posteľ', [1.92, 2.31, 1.29], bedBounds, {
@@ -981,16 +949,9 @@ function makeBedroom(kit) {
     const resetLayout = options.resetLayout ?? bedroomDesign !== design;
     bedroomDesign = design;
     placeBed(resetLayout ? 'preset' : bedPosition);
-    const deskZ = { quiet: -2.27, atelier: -3.13, botanical: -2.48 }[design];
-    moveAssembly(THREE, deskGroup, [deskBounds], Math.PI, 14.497, 5.64 + deskZ);
-    // Keep 18–22 cm of clearance between the desk and chair footprint.
-    // Previous pivot 14.355 placed the chair BACK inside the desktop.
-    moveAssembly(THREE, chairGroup, [chairBounds], Math.PI, 14.695, 5.64 + deskZ);
-    // Both GLB replacements follow original no-collision workstations.
-    realDesk.position.copy(deskGroup.position);
-    realDesk.rotation.copy(deskGroup.rotation);
-    realChair.position.copy(chairGroup.position);
-    realChair.rotation.copy(chairGroup.rotation);
+    // The new wardrobe is anchored to the same north wall in every design;
+    // materials change with the theme but furniture never blocks the window.
+    clothingWardrobe.visible = true;
   });
 
   const pendant = material(0xe8d6b6, {
@@ -1551,102 +1512,115 @@ function makeBath(kit) {
   accentWall(6.157, 7.132, 2.040, 0);
   accentWall(1.487, 2.044, 6.149, -Math.PI / 2);
 
-  const tubProfile = [
-    [0.630, 0.026, 0.269], [0.668, 0.057, 0.291], [0.698, 0.224, 0.312],
-    [0.735, 0.419, 0.343], [0.760, 0.511, 0.360], [0.760, 0.544, 0.361],
-    [0.726, 0.555, 0.332], [0.688, 0.529, 0.297], [0.663, 0.440, 0.279],
-    [0.626, 0.173, 0.225], [0.559, 0.105, 0.183], [0.327, 0.084, 0.130],
-    [0.001, 0.084, 0.001],
-  ];
-  const tubX = 6.072;
-  const tubZ = 2.759;
-  const softWhite = ceramic.clone();
-  softWhite.color.set(0xf4e9d8);
-  softWhite.roughness = 0.35;
+  // A tiled, walk-in shower replaces the freestanding bathtub completely.
+  // No huge GLB bath, freestanding bath tap or bathtub drain is constructed.
+  // Layout stays inside the old 1.52 × 0.72 m wet-zone footprint.
   const mineral = (materials.sandMarble ?? materials.limestone).clone();
-  mineral.color.set(0xe1d4bc);
-  mineral.roughness = 0.89;
-  const ovalBody = mesh(loftGeometry(THREE, tubProfile, 0.79), ceramic, tubX, 0.002, tubZ);
-  const stoneBody = mesh(loftGeometry(THREE, tubProfile, 0.49), mineral, tubX, 0.002, tubZ);
-  const ribWeight = [0.28, 0.65, 1, 0.80, 0.32];
-  const fluting = (angle, row) => (Math.cos(34 * angle) - 1) * 0.008 * (ribWeight[row] ?? 0);
-  const flutedBody = mesh(loftGeometry(THREE, tubProfile, 0.82, 160, fluting), softWhite, tubX, 0.002, tubZ);
-  const realTub = new THREE.Group();
-  realTub.name = 'Moderná vaňa – skutočný GLB model';
-  scene.add(realTub);
-  const tubModels = modelSet('oval', [
-    ['oval', 'Oválna keramická vaňa', [ovalBody]],
-    ['stone', 'Vaňa z minerálneho kompozitu', [stoneBody]],
-    ['fluted', 'Vaňa s jemným reliéfom', [flutedBody]],
-    ['real', 'Realistická voľne stojaca vaňa (GLB)', [realTub]],
-  ]);
-  // The nonreflective shadow line at the base anchors the bathtub to the floor.
-  const tubSeal = material(0x8a8079, { roughness: 0.82, metalness: 0 });
-  const baseSeal = new THREE.TorusGeometry(1, 0.012, 8, 84);
-  baseSeal.scale(0.635, 0.274, 1);
-  baseSeal.rotateX(-Math.PI / 2);
-  const seal = mesh(baseSeal, tubSeal, tubX, 0.028, tubZ);
-  seal.castShadow = false;
-  const tubHardwareStart = scene.children.length;
-  const drain = material(0x383330, { roughness: 0.50, metalness: 0.24 });
+  mineral.color.set(0xe1d9cb);
+  mineral.roughness = 0.68;
   const gasket = material(0x51443b, { roughness: 0.76 });
+  const drain = material(0x383a37, { roughness: 0.36, metalness: 0.42 });
+  const blackMetal = new THREE.MeshPhysicalMaterial({
+    color: 0x3d4140, roughness: 0.30, metalness: 0.88,
+    envMapIntensity: 1.06, clearcoat: 0.09,
+  });
+  const showerGlass = new THREE.MeshPhysicalMaterial({
+    color: 0xe5edec, metalness: 0.02, roughness: 0.06, 
+    clearcoat: 0.85, clearcoatRoughness: 0.05,
+    transparent: true, opacity: 0.24, depthWrite: false,
+    side: THREE.DoubleSide, envMapIntensity: 0.90,
+  });
+  const shower = new THREE.Group();
+  shower.name = 'Sprchovací kút so sklenenou zástenou';
+  scene.add(shower);
+  const own = object => { shower.add(object); return object; };
+  const showerX = 6.072, showerZ = 2.756;
+
+  // Shallow non-slip stone tray with a small concealed perimeter lip.
+  box(mineral, showerX, 0.041, showerZ, 1.485, 0.071, 0.708, 0.012, shower);
+  const antislip = material(0xd8cec0, {
+    roughness: 0.93, normalMap: materials.plaster.normalMap,
+    normalScale: new THREE.Vector2(0.08, 0.08),
+  });
+  box(antislip, showerX, 0.079, showerZ, 1.433, 0.008, 0.654, 0.003, shower);
+  for (const xEdge of [5.335, 6.815]) {
+    const rail = box(blackMetal, xEdge, 0.090, showerZ,
+      0.012, 0.010, 0.685, 0.002, shower);
+    rail.castShadow = false;
+  }
+  // Linear floor drain rather than the bathtub's raised circular overflow.
+  box(drain, 6.606, 0.085, 2.940, 0.246, 0.0025, 0.038, 0.002, shower);
+  for (let i = -4; i <= 4; i++) {
+    const slot = box(blackMetal, 6.606 + i * 0.024, 0.087, 2.940,
+      0.008, 0.0018, 0.025, 0.001, shower);
+    slot.castShadow = false;
+  }
+  // Fixed front glass and a comfortable ~56cm walk-in entrance on the right.
+  const frontGlass = box(showerGlass, 5.790, 1.070, 2.392,
+    0.920, 1.990, 0.010, 0, shower);
+  frontGlass.castShadow = false;
+  frontGlass.renderOrder = 4;
+  const sideGlass = box(showerGlass, 5.335, 1.070, 2.748,
+    0.010, 1.990, 0.690, 0, shower);
+  sideGlass.castShadow = false;
+  sideGlass.renderOrder = 4;
+  for (const xEdge of [5.335, 6.255]) {
+    box(blackMetal, xEdge, 1.080, 2.392, 0.011, 2.020, 0.016, 0.001, shower);
+  }
+  box(blackMetal, 5.790, 2.084, 2.392, 0.941, 0.016, 0.020, 0.003, shower);
+  box(blackMetal, 5.335, 2.084, 2.748, 0.020, 0.016, 0.698, 0.003, shower);
+  box(blackMetal, 5.790, 0.082, 2.392, 0.941, 0.011, 0.020, 0.001, shower);
+
+  // Right-wall thermostatic controls and high overhead rain head.
+  const pipe = own(tube(brass, [
+    [6.985, 0.97, 2.925], [6.985, 1.64, 2.925],
+    [6.985, 2.167, 2.925], [6.790, 2.177, 2.925],
+    [6.665, 2.177, 2.925],
+  ], 0.026, 25));
+  pipe.castShadow = false;
+  const rainHead = own(cylinder(blackMetal, 6.665, 2.135, 2.925,
+    0.115, 0.021, 0.115, 40));
+  rainHead.castShadow = false;
+  const sprayFace = own(cylinder(drain, 6.665, 2.118, 2.925,
+    0.108, 0.0025, 0.108, 40));
+  sprayFace.castShadow = false;
+  const thermostatic = own(cylinder(blackMetal, 6.988, 1.071, 2.925,
+    0.056, 0.073, 0.053, 32));
+  thermostatic.rotation.z = Math.PI / 2;
+  const handle = own(box(brass, 6.942, 1.070, 2.925,
+    0.046, 0.012, 0.080, 0.003));
+  handle.castShadow = false;
+  // Hand shower mounted above a small, smoothly draped hose.
+  const showerHose = own(tube(brass, [
+    [6.995, 0.992, 2.858], [6.951, 0.75, 2.848],
+    [6.947, 0.73, 2.842], [6.959, 1.10, 2.850],
+    [6.959, 1.36, 2.856],
+  ], 0.010, 26));
+  showerHose.castShadow = false;
+  const wand = own(cylinder(blackMetal, 6.959, 1.452, 2.856,
+    0.022, 0.255, 0.019, 22));
+  wand.castShadow = false;
+  const wandHead = own(cylinder(blackMetal, 6.959, 1.582, 2.856,
+    0.035, 0.030, 0.035, 22));
+  wandHead.castShadow = false;
+  const tubHardware = [shower];
+  // Collision surfaces follow the glass SCREEN, not the entire old bathtub
+  // footprint. Users can now actually walk through the ~56cm opening.
+  const tubBlock = kit.movableBlock(5.320, 2.380, 6.255, 2.409);
+  kit.movableBlock(5.319, 2.406, 5.347, 3.103);
+  const showerModels = modelSet('shower', [
+    ['shower', 'Moderný presklený sprchovací kút', [shower]],
+  ]);
+  kit.describeFurniture('tub', 'Sprchovací kút',
+    [1.52, 0.72, 2.10], tubBlock, null, showerModels);
 
   function drainCover(x, y, z, radius) {
+    // This helper is used by the washbasin, not by the shower. Keep those
+    // parts independent so changing shower finishes does not recolour taps.
     cylinder(brass, x, y, z, radius, 0.004, radius - 0.001, 28);
     cylinder(drain, x, y + 0.0022, z, radius * 0.83, 0.0014, undefined, 24);
     cylinder(brass, x, y + 0.0038, z, radius * 0.68, 0.0028, undefined, 24);
   }
-  drainCover(tubX + 0.327, 0.087, tubZ + 0.008, 0.030);
-  const overflow = cylinder(brass, tubX + 0.662, 0.436, tubZ, 0.021, 0.009, undefined, 26);
-  overflow.rotation.z = -Math.PI / 2 - 0.21;
-  const overflowSlot = box(drain, tubX + 0.655, 0.435, tubZ, 0.004, 0.004, 0.025, 0.0008);
-  overflowSlot.castShadow = false;
-  const oldTubDrain = scene.children.slice(tubHardwareStart);
-  cylinder(gasket, 6.985, 0.007, 2.925, 0.057, 0.008, undefined, 24);
-  cylinder(brass, 6.985, 0.023, 2.925, 0.053, 0.027, 0.055);
-  cylinder(brass, 6.985, 0.078, 2.925, 0.023, 0.102, 0.026);
-  tube(brass, [
-    [6.985, 0.112, 2.925], [6.985, 0.623, 2.925], [6.970, 0.697, 2.925],
-    [6.933, 0.735, 2.924], [6.865, 0.746, 2.911], [6.803, 0.735, 2.883], [6.775, 0.715, 2.866],
-  ], 0.033, 32);
-  const nozzle = cylinder(brass, 6.773, 0.709, 2.865, 0.018, 0.014, 0.015, 26);
-  nozzle.rotation.z = Math.PI * 0.32;
-  const aerator = cylinder(drain, 6.769, 0.704, 2.863, 0.013, 0.003, undefined, 20);
-  aerator.rotation.z = nozzle.rotation.z;
-  const valve = cylinder(brass, 6.985, 0.486, 2.876, 0.022, 0.092, 0.021);
-  valve.rotation.x = Math.PI / 2;
-  const valveTip = cylinder(brass, 6.985, 0.486, 2.821, 0.024, 0.018, 0.025);
-  valveTip.rotation.x = Math.PI / 2;
-  box(brass, 6.988, 0.514, 2.810, 0.012, 0.053, 0.013, 0.004);
-  tube(brass, [[6.986, 0.441, 2.872], [6.969, 0.258, 2.858], [6.965, 0.164, 2.821],
-    [6.997, 0.174, 2.755], [7.027, 0.274, 2.730], [7.029, 0.511, 2.741]], 0.012, 27);
-  tube(brass, [[7.029, 0.492, 2.741], [7.029, 0.611, 2.741], [7.006, 0.679, 2.736]], 0.025, 16);
-  const handset = cylinder(brass, 7.001, 0.682, 2.736, 0.026, 0.016, 0.022, 28);
-  handset.rotation.z = -1.0;
-  const jets = cylinder(drain, 6.993, 0.685, 2.736, 0.020, 0.004, undefined, 24);
-  jets.rotation.z = handset.rotation.z;
-  const clip = cylinder(brass, 7.022, 0.570, 2.790, 0.014, 0.089, undefined, 20);
-  clip.rotation.x = Math.PI / 2;
-  // Mechanical detail on the hand shower: collar, grip and rubber nozzle ring.
-  cylinder(brass, 7.001, 0.644, 2.736, 0.016, 0.022, undefined, 20);
-  cylinder(drain, 6.991, 0.685, 2.736, 0.017, 0.0026, undefined, 24).rotation.z = handset.rotation.z;
-  const tubHardware = scene.children.slice(tubHardwareStart);
-  const tubBlock = kit.movableBlock(5.312, 2.398, 6.832, 3.121);
-  const tubApply = tubModels.apply;
-  tubModels.apply = id => {
-    const ok = tubApply(id);
-    if (ok) {
-      seal.visible = id !== 'real';
-      oldTubDrain.forEach(piece => { piece.visible = id !== 'real'; });
-    }
-    return ok;
-  };
-  kit.describeFurniture('tub', 'Voľne stojaca vaňa', [1.52, 0.72, 0.56], tubBlock, null, tubModels);
-  void mountRealAsset(THREE, {
-    key: 'bathtub', parent: realTub, position: [tubX, 0, tubZ],
-    size: [1.52, 0.58, 0.72], yaw: 0, priority: true,
-    onReady() { kit.setFurnitureModel('tub', 'real'); },
-  });
 
   const vanityZ = 2.018;
   const span = 0.91;
