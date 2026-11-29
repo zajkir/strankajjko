@@ -1,6 +1,8 @@
 import { renderPlan, roomDetails } from './plan.mjs';
 
 const order = ['living', 'kitchen', 'bedroom', 'bathroom', 'wc', 'hall', 'balcony'];
+const baseWidths = { living: 1010, media: 930, bedroom: 1010, kitchen: 700, bathroom: 700, wc: 700, hall: 700, balcony: 700 };
+const detailWidths = { living: 1520, media: 1520, bedroom: 1520, kitchen: 1520, bathroom: 1280, wc: 1280, hall: 1280, balcony: 1280 };
 const copy = {
   living: { title: 'Obývačka', alt: 'Sedačka, dvojica stolíkov a veľké okno v obývačke bytu 06' },
   kitchen: { title: 'Kuchyňa a jedáleň', alt: 'Kuchynská linka a okrúhly jedálenský stôl v byte 06' },
@@ -21,7 +23,14 @@ const plan = byId('fast-plan');
 const planDrawing = byId('fast-plan-drawing');
 const openPlan = byId('toggle-plan');
 const closePlan = byId('close-plan');
-const offline = location.protocol === 'file:';
+const detail = byId('hd-dialog');
+const detailPhoto = byId('hd-photo');
+const detailTitle = byId('hd-title');
+const openDetail = byId('open-hd');
+const closeDetail = byId('close-hd');
+const photoSizes = photo?.getAttribute('sizes') || '(max-width: 780px) calc(100vw - 32px), (max-width: 1240px) calc(100vw - 56px), 1184px';
+const embeddedImages = globalThis.__BYT06_FAST_IMAGES__;
+const offline = location.protocol === 'file:' || Boolean(embeddedImages);
 let room = 'living';
 let desiredRoom = room;
 let alternateAngle = false;
@@ -29,8 +38,14 @@ let requested = 0;
 let installPrompt;
 
 function source(name) {
-  return globalThis.__BYT06_FAST_IMAGES__?.[name] ?? `./renders/byt06-${name}.webp`;
+  return embeddedImages?.[name] ?? `./renders/byt06-${name}.webp`;
 }
+
+function responsiveSources(id) {
+  return `${source(id)} ${baseWidths[id]}w, ${source(`${id}-hd`)} ${detailWidths[id]}w`;
+}
+
+function imageVariant(id = room, media = alternateAngle) { return id === 'living' && media ? 'media' : id; }
 
 function announce(text) { if (status) status.textContent = text; }
 
@@ -38,15 +53,21 @@ function selectRoom(id, media = false) {
   if (!Object.hasOwn(copy, id)) return;
   desiredRoom = id;
   const ticket = ++requested;
-  const variant = id === 'living' && media ? 'media' : id;
-  const locationName = source(variant);
-  const candidate = new Image();
+  const variant = imageVariant(id, media);
+  const baseSource = source(variant);
+  const locationName = embeddedImages ? source(`${variant}-hd`) : baseSource;
+  const sources = embeddedImages ? '' : responsiveSources(variant);
 
-  function commit() {
+  function commit(useDetail) {
     if (requested !== ticket) return;
     room = id;
     alternateAngle = media && id === 'living';
-    photo.src = locationName;
+    if (useDetail && sources) {
+      photo.setAttribute('sizes', photoSizes);
+      photo.setAttribute('srcset', sources);
+    } else photo.removeAttribute('srcset');
+    const selectedSource = useDetail ? locationName : baseSource;
+    if (photo.getAttribute('src') !== selectedSource) photo.src = selectedSource;
     photo.alt = alternateAngle ? 'Dubová TV stena s čiernou nikou v obývačke' : copy[id].alt;
     if (title) title.textContent = copy[id].title;
     if (description) {
@@ -70,12 +91,24 @@ function selectRoom(id, media = false) {
   }
 
   if (!photo) return;
-  if (photo.getAttribute('src') === locationName && photo.complete && photo.naturalWidth > 0) { commit(); return; }
+  if (photo.getAttribute('src') === locationName && (photo.getAttribute('srcset') ?? '') === sources) { commit(true); return; }
   if (id !== room || media !== alternateAngle) announce('Načítavam pohľad…');
-  candidate.onload = commit;
+  const candidate = new Image();
+  let fallback = false;
+  candidate.onload = () => commit(!fallback);
   candidate.onerror = () => {
-    if (ticket === requested) { desiredRoom = room; announce('Pohľad sa nepodarilo načítať. Skús ho otvoriť znova.'); }
+    if (ticket !== requested) return;
+    if (!fallback) {
+      fallback = true;
+      candidate.srcset = '';
+      candidate.src = baseSource;
+      return;
+    }
+    desiredRoom = room;
+    announce('Pohľad sa nepodarilo načítať. Skús ho otvoriť znova.');
   };
+  candidate.sizes = photoSizes;
+  if (sources) candidate.srcset = sources;
   candidate.src = locationName;
 }
 
@@ -107,6 +140,33 @@ stage?.addEventListener('touchend', event => {
 }, { passive: true });
 stage?.addEventListener('touchcancel', () => { swipe = null; }, { passive: true });
 
+function showDetail(visible) {
+  if (!detail || !detailPhoto) return;
+  if (visible) {
+    if (detailTitle) detailTitle.textContent = alternateAngle ? 'Dubová TV stena' : copy[room].title;
+    detailPhoto.alt = photo?.alt || copy[room].alt;
+    detailPhoto.src = source(`${imageVariant()}-hd`);
+    detail.hidden = false;
+    if (typeof detail.showModal === 'function' && !detail.open) detail.showModal();
+    else if (typeof detail.showModal !== 'function') detail.setAttribute('open', '');
+    closeDetail?.focus();
+  } else {
+    if (detail.open && typeof detail.close === 'function') detail.close();
+    else detail.removeAttribute('open');
+    detail.hidden = true;
+    openDetail?.focus();
+  }
+  openDetail?.setAttribute('aria-expanded', String(visible));
+}
+openDetail?.addEventListener('click', () => showDetail(true));
+closeDetail?.addEventListener('click', () => showDetail(false));
+detail?.addEventListener('cancel', event => { event.preventDefault(); showDetail(false); });
+detail?.addEventListener('click', event => { if (event.target === detail) showDetail(false); });
+detailPhoto?.addEventListener('error', () => {
+  const fallback = photo?.currentSrc || photo?.src;
+  if (fallback && fallback !== detailPhoto.src) detailPhoto.src = fallback;
+});
+
 function changePlan(visible) {
   if (!plan) return;
   if (visible && planDrawing && !planDrawing.querySelector('svg')) {
@@ -134,6 +194,10 @@ closePlan?.addEventListener('click', () => changePlan(false));
 plan?.addEventListener('cancel', event => { event.preventDefault(); changePlan(false); });
 plan?.addEventListener('click', event => { if (event.target === plan) changePlan(false); });
 document.addEventListener('keydown', event => {
+  if (detail && !detail.hidden) {
+    if (event.key === 'Escape') showDetail(false);
+    return;
+  }
   if (event.key === 'Escape' && plan && !plan.hidden) changePlan(false);
   if (event.altKey || event.ctrlKey || event.metaKey || (plan && !plan.hidden)) return;
   if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {

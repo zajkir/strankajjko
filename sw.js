@@ -1,5 +1,5 @@
 // Bump this version when a release replaces the bundled fast-shell media.
-const CACHE_VERSION = 1;
+const CACHE_VERSION = 2;
 const root = new URL(self.registration.scope);
 const prefix = `byt06-fast:${root.href}:`;
 const cacheName = prefix + CACHE_VERSION;
@@ -24,7 +24,8 @@ const mediaFiles = [
   asset('./app-icon-512.png', ['image/png'], { immutable: true }),
   ...renderNames.map(name => asset(`./renders/byt06-${name}.webp`, ['image/webp'], { immutable: true })),
 ];
-const filesByUrl = new Map([...shellFiles, ...mediaFiles].map(file => [file.url, file]));
+const detailFiles = renderNames.map(name => asset(`./renders/byt06-${name}-hd.webp`, ['image/webp'], { immutable: true }));
+const filesByUrl = new Map([...shellFiles, ...mediaFiles, ...detailFiles].map(file => [file.url, file]));
 const retainedHeaders = [
   'content-type', 'content-security-policy', 'permissions-policy', 'referrer-policy',
   'x-content-type-options', 'x-frame-options', 'cross-origin-embedder-policy', 'cross-origin-resource-policy',

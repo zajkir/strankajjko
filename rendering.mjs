@@ -8,10 +8,9 @@ export function prepareRenderPipeline(THREE, renderer, scene, camera) {
   let drawScene;
   let ambientOcclusion;
   let failed = false;
+  let bufferWidth = 1;
+  let bufferHeight = 1;
   const supportsAO = renderer.extensions.has('EXT_color_buffer_float');
-  const mobile = matchMedia('(pointer: coarse)').matches;
-  let qualityTier = 'auto';
-  const canPostprocess = () => supportsAO && qualityTier !== 'lite' && (qualityTier === 'high' || !mobile);
 
   function initialize() {
     const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 2 });
@@ -28,10 +27,16 @@ export function prepareRenderPipeline(THREE, renderer, scene, camera) {
   }
 
   return {
-    render(view, quality) {
-      if (canPostprocess() && !failed && quality) {
+    render(view, postProcess) {
+      if (supportsAO && !failed && postProcess) {
         try {
           if (!composer) initialize();
+          const { width, height } = renderer.domElement;
+          if (bufferWidth !== width || bufferHeight !== height) {
+            composer.setSize(width, height);
+            bufferWidth = width;
+            bufferHeight = height;
+          }
           drawScene.camera = view;
           ambientOcclusion.camera = view;
           const perspective = Number(view.isPerspectiveCamera === true);
@@ -48,18 +53,6 @@ export function prepareRenderPipeline(THREE, renderer, scene, camera) {
         }
       }
       renderer.render(scene, view);
-    },
-    setTier(tier) { qualityTier = tier; },
-    resize(width, height, exportImage = false) {
-      if (!canPostprocess() || failed) return;
-      try {
-        if (!composer) initialize();
-        const resolution = Math.min(1, (exportImage ? 2400 : 1440) / width, (exportImage ? 1580 : 940) / height);
-        composer.setSize(Math.floor(width * resolution), Math.floor(height * resolution));
-      } catch {
-        failed = true;
-        renderer.setRenderTarget(null);
-      }
     },
   };
 }

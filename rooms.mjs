@@ -479,17 +479,35 @@ function makeBedroom(kit) {
     cushion.rotation.y = sign * 0.163;
   }
 
-  const cover = fabricSurface(THREE, 42, 36, (u, v) => {
-    const fold = Math.sin(u * 36 + v * 4) * 0.021 + Math.sin(u * 74 - v * 1.7) * 0.008;
-    const drape = Math.max(0, (v - 0.73) / 0.27);
+  function runnerPoint(u, v) {
+    const xOffset = 2.035 * (u - 0.5);
+    const zOffset = v * 0.96;
+    const fold = Math.sin(u * 36 + v * 4) * 0.019 + Math.sin(u * 74 - v * 1.7) * 0.007;
+    const drape = Math.max(0, (v - 0.90) / 0.10);
     const side = Math.max(0, (Math.abs(u * 2 - 1) - 0.82) / 0.18);
-    return [2.035 * (u - 0.5), 0.642 + fold - drape ** 1.53 * 0.232 - side ** 1.64 * 0.147, v * 0.96];
-  });
+    const freeHeight = 0.646 + fold - drape ** 1.47 * 0.220 - side ** 1.57 * 0.120;
+
+    // Keep folded fabric above the uneven duvet surface before it drapes over the foot.
+    const duvetU = 0.5 + xOffset / 2.055;
+    const duvetV = (5.83 + zOffset - 4.875) / 1.79;
+    let duvetHeight = 0;
+    for (const du of [-0.010, 0, 0.010]) {
+      for (const dv of [-0.018, 0, 0.018]) {
+        duvetHeight = Math.max(duvetHeight, duvetPoint(
+          THREE.MathUtils.clamp(duvetU + du, 0, 1),
+          THREE.MathUtils.clamp(duvetV + dv, 0, 1),
+        )[1]);
+      }
+    }
+    const backing = 1 - THREE.MathUtils.smoothstep(5.83 + zOffset, 6.701, 6.742);
+    const height = freeHeight + Math.max(0, duvetHeight + 0.016 - freeHeight) * backing;
+    return [xOffset, height, zOffset];
+  }
   sage.side = THREE.DoubleSide;
-  mesh(cover, sage, x - 0.011, 0, 5.83);
-  const tassels = Array.from({length: 35}, (_, i) => {
-    const u = i / 34;
-    return [x - 1 + 2.012 * u, 0.425 + Math.sin(u * 36 + 3) * 0.022, 6.785 + Math.sin(i * 2.45) * 0.009];
+  mesh(fabricSurface(THREE, 42, 36, runnerPoint), sage, x - 0.011, 0, 5.83);
+  const tassels = Array.from({ length: 35 }, (_, i) => {
+    const [dx, y, dz] = runnerPoint(i / 34, 1);
+    return [x - 0.011 + dx, y, 5.831 + dz];
   });
   const stitch = new THREE.CatmullRomCurve3([
     new THREE.Vector3(), new THREE.Vector3(0.006, -0.029, 0.018), new THREE.Vector3(0.011, -0.043, 0.012)

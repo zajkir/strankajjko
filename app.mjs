@@ -2,6 +2,7 @@ import { balconyLevel, planCenter, renderPlan, roomDetails, sourceDimensions, wi
 import { designs, zones, loadStudio, storeStudio, normalizeStudio } from './studio.mjs';
 import { createStudioTools, planForExport } from './studio-tools.mjs';
 import { createMeasurement } from './measurement.mjs';
+import { createFrameBudget, deviceProfile, displayPlan, sampleFrameBudget } from './display-quality.mjs';
 
 const byId = id => document.getElementById(id);
 const viewport = byId('viewport') ?? byId('stage');
@@ -59,7 +60,8 @@ initialize().catch(error => {
 
 async function initialize() {
   const { settings, saved } = loadStudio();
-  if (new URLSearchParams(location.search).get('kvalita') === 'lite') settings.quality = 'lite';
+  const requestedQuality = new URLSearchParams(location.search).get('kvalita');
+  if (['auto', 'high', 'lite'].includes(requestedQuality)) settings.quality = requestedQuality;
   const [THREE, { createMaterials }, { buildArchitecture },
     { furnishLiving }, { furnishRooms }, { buildExterior }, { prepareRenderPipeline, makeEnvironment }] = await Promise.all([
     import('./vendor/three.module.min.js'),
@@ -72,13 +74,19 @@ async function initialize() {
   ]);
 
   const renderer = new THREE.WebGLRenderer({ antialias: settings.quality === 'high', powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.40));
-  const narrowDevice = matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4);
   const gl = renderer.getContext?.();
   const rendererHint = gl?.getExtension('WEBGL_debug_renderer_info');
   const machine = rendererHint ? String(gl.getParameter(rendererHint.UNMASKED_RENDERER_WEBGL)) : '';
-  const software = /swiftshader|llvmpipe|softpipe|software|basic render/i.test(machine);
-  let effectiveTier = 'auto';
+  const device = deviceProfile({
+    rendererName: machine,
+    coarse: matchMedia('(pointer: coarse)').matches,
+    cores: navigator.hardwareConcurrency,
+    memory: navigator.deviceMemory,
+    maxTextureSize: renderer.capabilities?.maxTextureSize,
+  });
+  let effectiveTier;
+  let geometryTier;
+  let samplingTier;
   let budgetLights = false;
   let rasterRatio = -1;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
@@ -95,7 +103,7 @@ async function initialize() {
   const world = new THREE.Group();
   const exterior = new THREE.Group();
   scene.add(world, exterior);
-  const environment = !software && renderer.extensions.has('EXT_color_buffer_float') ? makeEnvironment(THREE, renderer) : null;
+  const environment = !device.software && renderer.extensions.has('EXT_color_buffer_float') ? makeEnvironment(THREE, renderer) : null;
   if (environment) scene.environment = environment.texture;
   scene.environmentIntensity = 0.37;
   const skyDay = new THREE.Color('#c2cbd0');
@@ -104,7 +112,7 @@ async function initialize() {
   const stageColor = new THREE.Color('#867e71');
   scene.background = skyDay.clone();
 
-  const materials = createMaterials(THREE);
+  const materials = createMaterials(THREE, { maxAnisotropy: renderer.capabilities?.getMaxAnisotropy?.() });
   const obstacles = [];
   const interactions = [];
   const interactables = new WeakMap();
@@ -237,8 +245,7 @@ async function initialize() {
   let lastQuality = false;
   let frameWidth = 1;
   let frameHeight = 1;
-  let adaptiveScale = 1;
-  let slowFrames = 0;
+  let frameBudget = createFrameBudget();
   const remembers = () => storeStudio(settings, saved);
   const measurements = createMeasurement({
     THREE, planHost, stage: viewport, layer: byId('measure-layer'), result: byId('measure-result'),
@@ -542,8 +549,8 @@ async function initialize() {
     frameWidth = Math.max(1, Math.round(bounds.width));
     frameHeight = Math.max(1, Math.round(bounds.height));
     if (!captureInProgress) {
-        renderer.setSize(frameWidth, frameHeight, false);
-      pipeline.resize(frameWidth, frameHeight);
+      applyDisplay(planForRender(performance.now() - lastMotion < 200));
+      renderer.setSize(frameWidth, frameHeight, false);
     }
     updateProjection();
     measurements.update();
@@ -556,15 +563,23 @@ async function initialize() {
   }
 
   function move(dt) {
-    const held = action => [...heldTouch.values()].includes(action);
-    const forward = Number(keys.has('KeyW') || keys.has('ArrowUp') || held('forward'))
-      - Number(keys.has('KeyS') || keys.has('ArrowDown') || held('back'));
-    const strafe = Number(keys.has('KeyD') || keys.has('ArrowRight') || held('right'))
-      - Number(keys.has('KeyA') || keys.has('ArrowLeft') || held('left'));
-    if (forward === 0 && strafe === 0) return;
-    const pace = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 2.55 : 1.66) * dt / Math.hypot(forward, strafe);
-    const x = (Math.cos(yaw) * strafe - Math.sin(yaw) * forward) * pace;
-    const z = (-Math.sin(yaw) * strafe - Math.cos(yaw) * forward) * pace;
+    if (!keys.size && !heldTouch.size) return;
+    let forward = keys.has('KeyW') || keys.has('ArrowUp');
+    let back = keys.has('KeyS') || keys.has('ArrowDown');
+    let right = keys.has('KeyD') || keys.has('ArrowRight');
+    let left = keys.has('KeyA') || keys.has('ArrowLeft');
+    for (const action of heldTouch.values()) {
+      forward ||= action === 'forward';
+      back ||= action === 'back';
+      right ||= action === 'right';
+      left ||= action === 'left';
+    }
+    const advance = Number(forward) - Number(back);
+    const strafe = Number(right) - Number(left);
+    if (advance === 0 && strafe === 0) return;
+    const pace = (keys.has('ShiftLeft') || keys.has('ShiftRight') ? 2.55 : 1.66) * dt / Math.hypot(advance, strafe);
+    const x = (Math.cos(yaw) * strafe - Math.sin(yaw) * advance) * pace;
+    const z = (-Math.sin(yaw) * strafe - Math.cos(yaw) * advance) * pace;
     lastMotion = performance.now();
     if (clearAt(playerX + x, playerZ)) playerX += x;
     if (clearAt(playerX, playerZ + z)) playerZ += z;
@@ -631,25 +646,22 @@ async function initialize() {
     }
     const quality = now - lastMotion > 200 && evening === eveningTarget && cloudy === cloudyTarget;
     if (visual && (renderDirty || lastQuality !== quality)) {
-      if (!quality && elapsed > 0.035 && elapsed < 0.30 && settings.quality === 'auto') slowFrames++;
-      else slowFrames = Math.max(0, slowFrames - 1);
-      if (slowFrames > 9 && settings.quality === 'auto' && adaptiveScale > 0.69) {
-        adaptiveScale = Math.max(0.68, adaptiveScale * 0.84);
-        slowFrames = 0;
-        setResolution();
-      }
       const moving = !quality;
+      if (settings.quality === 'auto') {
+        frameBudget = sampleFrameBudget(frameBudget, { ms: elapsed * 1000, now, moving: moving && now - lastMotion < 120 });
+      }
+      const display = planForRender(moving);
+      applyDisplay(display);
       rooms.setReflectionMotion?.(moving);
       living.setMotion?.(moving);
       outside.setMotion?.(moving);
-      applyRaster(moving);
-      pipeline.render(mode === 'walk' ? walkCamera : planCamera, effectiveTier !== 'lite' && quality);
+      pipeline.render(mode === 'walk' ? walkCamera : planCamera, display.postProcess);
       lastQuality = quality;
       renderDirty = false;
     }
     runningFrame = false;
     const adjustingLight = evening !== eveningTarget || cloudy !== cloudyTarget;
-    const pendingQuality = !quality && (effectiveTier !== 'lite' || (rasterRatio !== ratioFor(false)));
+    const pendingQuality = !quality;
     if (visual && (animationActive || adjustingLight || pendingQuality || tourPlaying || heldTouch.size || keys.size || renderDirty)) requestFrame();
   }
 
@@ -814,37 +826,39 @@ async function initialize() {
     setTourButton();
   });
 
-  function ratioFor(moving) {
-    const ceiling = effectiveTier === 'lite' ? (moving ? 0.62 : 0.82)
-      : effectiveTier === 'high' ? (moving ? 1.00 : 1.62)
-        : moving ? 0.82 : 1.24;
-    return Math.round(Math.min(window.devicePixelRatio || 1, ceiling) * (effectiveTier === 'auto' ? adaptiveScale : 1) * 100) / 100;
+  function planForRender(moving) {
+    return displayPlan({
+      tier: settings.quality, moving, dpr: window.devicePixelRatio,
+      width: frameWidth, height: frameHeight, device, budget: frameBudget,
+    });
   }
 
-  function applyRaster(moving) {
-    const ratio = ratioFor(moving);
-    if (ratio === rasterRatio) return;
-    rasterRatio = ratio;
-    renderer.setPixelRatio(ratio);
-  }
-
-  function setResolution() {
-    effectiveTier = settings.quality === 'auto' && (narrowDevice || software || adaptiveScale <= 0.70) ? 'lite' : settings.quality;
-    budgetLights = effectiveTier === 'lite';
-    renderer.shadowMap.enabled = !budgetLights;
-    sun.castShadow = !budgetLights;
-    roomFill.visible = budgetLights;
-    for (const [, light] of roomBounces) light.visible = !budgetLights;
-    for (const { light } of lamps) light.visible = !budgetLights;
-    renderer.shadowMap.needsUpdate = true;
-    pipeline.setTier(effectiveTier);
-    materials.setQuality?.(effectiveTier);
-    rooms.setReflectionQuality?.(effectiveTier);
-    living.setQuality?.(effectiveTier);
-    outside.setQuality?.(effectiveTier);
-    lighting(evening, cloudy);
-    applyRaster(performance.now() - lastMotion < 200);
-    onResize();
+  function applyDisplay(display) {
+    if (rasterRatio !== display.ratio) {
+      rasterRatio = display.ratio;
+      renderer.setPixelRatio(rasterRatio);
+    }
+    if (samplingTier !== settings.quality) {
+      samplingTier = settings.quality;
+      materials.setQuality?.(samplingTier);
+    }
+    if (geometryTier !== display.geometryTier) {
+      geometryTier = display.geometryTier;
+      living.setQuality?.(geometryTier);
+      outside.setQuality?.(geometryTier);
+    }
+    if (effectiveTier !== display.lightingTier) {
+      effectiveTier = display.lightingTier;
+      budgetLights = effectiveTier === 'lite';
+      renderer.shadowMap.enabled = !budgetLights;
+      sun.castShadow = !budgetLights;
+      roomFill.visible = budgetLights;
+      for (const [, light] of roomBounces) light.visible = !budgetLights;
+      for (const { light } of lamps) light.visible = !budgetLights;
+      renderer.shadowMap.needsUpdate = true;
+      rooms.setReflectionQuality?.(effectiveTier);
+      lighting(evening, cloudy);
+    }
   }
 
   function toggleObject(entry) {
@@ -963,11 +977,9 @@ async function initialize() {
     try {
       renderer.setPixelRatio(1);
       renderer.setSize(width, height, false);
-      pipeline.setTier(tier);
-      pipeline.resize(width, height, true);
       rooms.setReflectionQuality?.(tier);
       return method((camera, type = 'image/jpeg') => {
-        pipeline.render(cameraForView(camera, width / height), tier !== 'lite');
+        pipeline.render(cameraForView(camera, width / height), tier !== 'lite' && width * height <= 3_100_000);
         const image = renderer.domElement.toDataURL(type, 0.89);
         if (image === 'data:,') throw new Error('3D image buffer is empty.');
         return image;
@@ -976,8 +988,6 @@ async function initialize() {
       captureInProgress = false;
       renderer.setPixelRatio(pixelRatio);
       renderer.setSize(frameWidth, frameHeight, false);
-      pipeline.setTier(effectiveTier);
-      pipeline.resize(frameWidth, frameHeight);
       rooms.setReflectionQuality?.(effectiveTier);
       invalidateFrame();
     }
@@ -1150,15 +1160,14 @@ async function initialize() {
     getMode: () => mode, compare: renderComparison, capture: saveCurrentImage, report: saveReport,
     onChange(kind) {
       if (kind === 'quality') {
-        adaptiveScale = 1;
-        slowFrames = 0;
-        setResolution();
+        frameBudget = createFrameBudget();
+        onResize();
       } else if (kind === 'light') {
         lighting(evening, cloudy);
         rooms.refreshReflections?.();
         studio?.syncLights();
       } else {
-        if (kind === 'load') { setResolution(); setLight(true); }
+        if (kind === 'load') { onResize(); setLight(true); }
         stopTour();
         applyDesign();
       }
@@ -1204,14 +1213,13 @@ async function initialize() {
     invalidateFrame();
   });
   await materials.ready;
-  setResolution();
   applyDesign();
   setLight(true);
   setMode('walk');
   jump('living', false);
   onResize();
   renderer.shadowMap.needsUpdate = true;
-  pipeline.render(walkCamera, effectiveTier !== 'lite');
+  pipeline.render(walkCamera, planForRender(false).postProcess);
   lastQuality = true;
   renderer.shadowMap.autoUpdate = false;
   if (loading) loading.hidden = true;

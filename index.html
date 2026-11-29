@@ -22,6 +22,7 @@
     <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
     <symbol id="i-location" viewBox="0 0 24 24"><path d="M18 10c0 4.4-6 9-6 9s-6-4.6-6-9a6 6 0 0 1 12 0Z"/><circle cx="12" cy="10" r="1.7"/></symbol>
     <symbol id="i-angle" viewBox="0 0 24 24"><path d="M4.5 10a7.5 7.5 0 1 1 2 7.3M4.5 4.5V10H10"/></symbol>
+    <symbol id="i-detail" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/><circle cx="12" cy="12" r="3.1"/></symbol>
     <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
   </svg>
 
@@ -32,7 +33,7 @@
         <span class="brand-name">Byt <strong>06</strong></span>
       </div>
       <div class="header-actions">
-        <a class="button studio-link" data-studio-link href="./studio.html?kvalita=lite"><svg aria-hidden="true"><use href="#i-studio"/></svg>3D editor</a>
+        <a class="button studio-link" data-studio-link href="./studio.html?kvalita=auto"><svg aria-hidden="true"><use href="#i-studio"/></svg>3D editor</a>
         <button class="button install-button" id="install-app" type="button" aria-controls="install-help"><svg aria-hidden="true"><use href="#i-install"/></svg><span>Nainštalovať</span></button>
       </div>
     </div>
@@ -46,23 +47,30 @@
 
     <div class="workspace-heading">
       <h1>Prehliadka bytu 06</h1>
-      <button class="button plan-button" id="toggle-plan" type="button" aria-haspopup="dialog" aria-controls="fast-plan"><svg aria-hidden="true"><use href="#i-plan"/></svg>Pôdorys</button>
+      <div class="heading-actions">
+        <button class="button plan-button" id="toggle-plan" type="button" aria-haspopup="dialog" aria-controls="fast-plan"><svg aria-hidden="true"><use href="#i-plan"/></svg>Pôdorys</button>
+        <button class="button detail-button" id="open-hd" type="button" aria-haspopup="dialog" aria-controls="hd-dialog"><svg aria-hidden="true"><use href="#i-detail"/></svg>Detail záberu</button>
+      </div>
     </div>
 
     <figure class="room-stage" id="room-stage" aria-label="Vizualizácia miestnosti">
-      <img id="room-image" src="./renders/byt06-living.webp" alt="Interiérová vizualizácia obývačky so svetlým drevom" width="1010" height="643" fetchpriority="high" decoding="async" draggable="false">
-      <figcaption class="room-caption">
-        <span class="room-caption-icon"><svg aria-hidden="true"><use href="#i-location"/></svg></span>
-        <div>
-          <h2 id="fast-room">Obývačka a jedáleň</h2>
-          <p id="room-description">24,28 m² · spoločná zóna s kuchyňou</p>
+      <div class="photo-surface">
+        <img id="room-image" src="./renders/byt06-living.webp" srcset="./renders/byt06-living.webp 1010w, ./renders/byt06-living-hd.webp 1520w" sizes="(max-width: 570px) calc(100vw - 1.24rem), (max-width: 780px) calc(100vw - 2rem), (max-width: 1024px) calc(100vw - 4rem), 960px" alt="Interiérová vizualizácia obývačky so svetlým drevom" width="1010" height="643" fetchpriority="high" decoding="async" draggable="false">
+      </div>
+      <figcaption class="room-bar">
+        <div class="room-caption">
+          <span class="room-caption-icon"><svg aria-hidden="true"><use href="#i-location"/></svg></span>
+          <div>
+            <h2 id="fast-room">Obývačka a jedáleň</h2>
+            <p id="room-description">24,28 m² · spoločná zóna s kuchyňou</p>
+          </div>
+        </div>
+        <div class="room-controls" aria-label="Listovanie miestnosťami">
+          <button class="photo-button" id="room-angle" type="button" title="Zmeniť záber" aria-label="Zmeniť záber" hidden><svg aria-hidden="true"><use href="#i-angle"/></svg></button>
+          <button class="photo-button" id="room-prev" type="button" title="Predchádzajúca miestnosť" aria-label="Predchádzajúca miestnosť"><svg aria-hidden="true"><use href="#i-left"/></svg></button>
+          <button class="photo-button" id="room-next" type="button" title="Nasledujúca miestnosť" aria-label="Nasledujúca miestnosť"><svg aria-hidden="true"><use href="#i-right"/></svg></button>
         </div>
       </figcaption>
-      <div class="room-controls" aria-label="Listovanie miestnosťami">
-        <button class="photo-button" id="room-angle" type="button" title="Zmeniť záber" aria-label="Zmeniť záber" hidden><svg aria-hidden="true"><use href="#i-angle"/></svg></button>
-        <button class="photo-button" id="room-prev" type="button" title="Predchádzajúca miestnosť" aria-label="Predchádzajúca miestnosť"><svg aria-hidden="true"><use href="#i-left"/></svg></button>
-        <button class="photo-button" id="room-next" type="button" title="Nasledujúca miestnosť" aria-label="Nasledujúca miestnosť"><svg aria-hidden="true"><use href="#i-right"/></svg></button>
-      </div>
     </figure>
 
     <nav class="rooms" aria-label="Miestnosti a balkón">
@@ -96,6 +104,16 @@
       <div class="plan-drawing" id="fast-plan-drawing"></div>
     </section>
   </div>
+
+  <dialog class="hd-dialog" id="hd-dialog" aria-labelledby="hd-title">
+    <div class="hd-header">
+      <h2 id="hd-title">Detail záberu</h2>
+      <button class="button hd-close" id="close-hd" type="button" aria-label="Zavrieť detail záberu" autofocus><svg aria-hidden="true"><use href="#i-close"/></svg><span>Zavrieť</span></button>
+    </div>
+    <div class="hd-surface">
+      <img id="hd-photo" alt="Detail interiérovej vizualizácie" decoding="async" draggable="false">
+    </div>
+  </dialog>
 
   <script type="module" src="./fast.mjs"></script>
 </body>

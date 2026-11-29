@@ -7,6 +7,8 @@
   <meta name="description" content="Interiér bytu 06 v troch dizajnových variantoch. Prejdi sa po byte, porovnaj návrhy, zmeraj priestor a ulož podklady.">
   <title>Byt 06 | Interaktívna prehliadka</title>
   <link rel="stylesheet" href="./style.css">
+  <link rel="modulepreload" href="./vendor/three.module.min.js">
+  <link rel="modulepreload" href="./vendor/three.core.min.js">
   <noscript><style>#loading { display: none !important; }</style></noscript>
 </head>
 <body data-mode="walk">
@@ -117,21 +119,21 @@
           </div>
           <section id="gallery-host" class="gallery-host" aria-label="Fotogaléria interiéru" hidden>
             <figure class="gallery-card gallery-card-featured">
-              <img src="./renders/byt06-media.webp" alt="Pohľad na dubové panely, čiernu niku a kamennú TV zostavu" decoding="async" loading="lazy">
+              <img src="./renders/byt06-media-hd.webp" width="1520" height="968" alt="Pohľad na dubové panely, čiernu niku a kamennú TV zostavu" decoding="async" loading="lazy">
               <figcaption>
                 <div><strong>Dubová TV stena</strong></div>
                 <button class="button gallery-room-button" type="button" data-gallery-room="living" aria-label="Prejsť k obývacej stene v 3D"><svg><use href="#i-walk"/></svg>Otvoriť v 3D</button>
               </figcaption>
             </figure>
             <figure class="gallery-card">
-              <img src="./renders/byt06-living.webp" alt="Vizualizácia obývačky s teplým drevom a nízkym sedením" decoding="async" loading="lazy">
+              <img src="./renders/byt06-living-hd.webp" width="1520" height="968" alt="Vizualizácia obývačky s teplým drevom a nízkym sedením" decoding="async" loading="lazy">
               <figcaption>
                 <div><strong>Obývačka a jedáleň</strong></div>
                 <button class="button gallery-room-button" type="button" data-gallery-room="living" aria-label="Prejsť do 3D obývačky"><svg><use href="#i-walk"/></svg>Otvoriť v 3D</button>
               </figcaption>
             </figure>
             <figure class="gallery-card">
-              <img src="./renders/byt06-bedroom.webp" alt="Vizualizácia spálne v teplých neutrálnych tónoch" decoding="async" loading="lazy">
+              <img src="./renders/byt06-bedroom-hd.webp" width="1520" height="968" alt="Vizualizácia spálne v teplých neutrálnych tónoch" decoding="async" loading="lazy">
               <figcaption>
                 <div><strong>Spálňa so šatníkom</strong></div>
                 <button class="button gallery-room-button" type="button" data-gallery-room="bedroom" aria-label="Prejsť do 3D spálne"><svg><use href="#i-walk"/></svg>Otvoriť v 3D</button>
@@ -342,11 +344,12 @@
             <details id="quality-tools" class="tool-drawer">
               <summary><svg><use href="#i-overview"/></svg><span>Grafika a výkon</span><svg class="drawer-chevron"><use href="#i-chevron"/></svg></summary>
               <div class="tool-content">
-                <label class="tool-field" for="quality-setting"><span>Kvalita vykreslenia</span><select id="quality-setting">
+                <label class="tool-field" for="quality-setting"><span>Kvalita vykreslenia</span><select id="quality-setting" aria-describedby="quality-description">
                   <option value="auto">Automatická</option>
                   <option value="high">Vysoká</option>
                   <option value="lite">Úsporná</option>
                 </select></label>
+                <p class="field-status" id="quality-description">Automatická kvalita prispôsobí záťaž pri chôdzi a po zastavení vykreslí ostrejší obraz.</p>
               </div>
             </details>
           </div>
