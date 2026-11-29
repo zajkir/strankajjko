@@ -878,97 +878,65 @@ function makeBedroom(kit) {
 
   makeWardrobe(kit, walnut, brass);
 
-  const deskStart = scene.children.length;
-  box(walnut, 9.335, 0.754, 5.64, 0.54, 0.081, 1.19, 0.028);
-  for (const z of [5.16, 6.12]) {
-    box(charcoal, 9.16, 0.369, z, 0.041, 0.72, 0.042, 0.009);
-    box(charcoal, 9.53, 0.369, z, 0.041, 0.72, 0.042, 0.009);
-  }
-  box(charcoal, 9.22, 0.805, 5.55, 0.261, 0.022, 0.372, 0.007);
-  box(charcoal, 9.335, 0.931, 5.55, 0.024, 0.26, 0.372, 0.008).rotation.z = -0.12;
-  const display = material(0x54625e, { roughness: 0.34, emissive: 0x384843, emissiveIntensity: 0.12 });
-  box(display, 9.32, 0.938, 5.55, 0.010, 0.226, 0.34, 0.004).rotation.z = -0.12;
-  cylinder(brass, 9.42, 0.821, 6.097, 0.09, 0.029);
-  tube(brass, [[9.42, 0.83, 6.097], [9.44, 1.161, 6.097], [9.279, 1.226, 6.097], [9.23, 1.161, 6.097]], 0.025);
-  cylinder(charcoal, 9.23, 1.119, 6.097, 0.06, 0.121, 0.12);
-  light(9.16, 1.055, 6.097, 2.9, 0xffc281, 1.9, 'lamp-desk', 'Stolová lampa');
-  const deskGroup = collect(deskStart);
-
-  const chairStart = scene.children.length;
-  const chairX = 8.83;
-  box(sage, chairX, 0.465, 5.64, 0.423, 0.105, 0.467, 0.052);
-  const upholsteredBack = upholsteredChannel(sage, 0.416, 0.420, 0.119,
-    chairX - 0.187, 0.709, 5.64, 2.1);
-  upholsteredBack.rotation.z = -0.15;
-  // Delicate piping around the office chair back and a shaped lumbar pad.
-  const officeStitch = sage.clone();
-  officeStitch.color.multiplyScalar(0.78);
-  for (const z of [5.445, 5.833]) {
-    const edge = tube(officeStitch, [
-      [chairX - 0.113, 0.517, z], [chairX - 0.094, 0.704, z],
-      [chairX - 0.112, 0.896, z],
-    ], 0.0032, 22);
-    edge.castShadow = false;
-  }
-  for (const sx of [-1, 1]) {
-    for (const sz of [-1, 1]) {
-      const leg = cylinder(walnut, chairX + sx * 0.15, 0.236, 5.64 + sz * 0.168, 0.029, 0.412, 0.021, 14);
-      leg.rotation.z = sx * 0.15;
-      leg.rotation.x = sz * 0.10;
+  // The former workstation and swivel chair are intentionally REMOVED.
+  // A 148cm built-in storage cabinet now occupies that corner of the bedroom.
+  // The wardrobe is positioned against the north wall, clear of the enlarged
+  // east-wall two-leaf window and the rotated bed.
+  const clothingWardrobe = new THREE.Group();
+  clothingWardrobe.name = 'Vysoká šatníková skriňa namiesto pracovného stola';
+  clothingWardrobe.position.set(9.16, 0, -1.61);
+  scene.add(clothingWardrobe);
+  const wardrobePaint = designFinish(
+    material(0xe1d7c7, { roughness: 0.68, metalness: 0 }),
+    { quiet: 0xd9d0bd, atelier: 0xb39c87, botanical: 0xa8ad97 }
+  );
+  const wardrobeInterior = oak.clone();
+  wardrobeInterior.roughness = 0.78;
+  const wardrobeBlack = material(0x312f2c, { roughness: 0.42, metalness: 0.32 });
+  // Rear casing, two structural sides, separate ceiling cap and floor plinth.
+  box(wardrobeInterior, 0, 1.19, 0.265, 1.48, 2.34, 0.026, 0.005, clothingWardrobe);
+  for (const xSide of [-0.727, 0.727])
+    box(wardrobeInterior, xSide, 1.185, 0, 0.027, 2.34, 0.54, 0.006, clothingWardrobe);
+  for (const y of [0.065, 2.342])
+    box(wardrobeInterior, 0, y, 0, 1.48, 0.044, 0.55, 0.006, clothingWardrobe);
+  box(wardrobeBlack, 0, 0.023, -0.10, 1.44, 0.045, 0.40, 0.002, clothingWardrobe);
+  for (const xShelf of [-0.486, 0, 0.486]) {
+    for (const y of [0.40, 0.80, 1.20, 1.62, 2.05]) {
+      box(wardrobeInterior, xShelf, y, 0.035, 0.465, 0.018, 0.465, 0.004, clothingWardrobe);
     }
   }
-  const deskBounds = movableBlock(9.06, 5.04, 9.6, 6.24);
-  const chairBounds = movableBlock(8.56, 5.40, 9.075, 5.90);
-  describeFurniture('desk', 'Pracovný stôl', [1.19, 0.54, 0.80], deskBounds);
-  const chairGroup = collect(chairStart);
-  // Rotate the original upholstered chair *around its seat centre*, not the
-  // room origin. Its backrest was on the desk side; the occupant faced the
-  // balcony rather than the desktop. The GLB receives the same 180° correction.
-  const chairSeat = new THREE.Group();
-  chairSeat.position.set(chairX, 0, 5.64);
-  chairSeat.rotation.y = Math.PI;
-  for (const part of [...chairGroup.children]) {
-    part.position.x -= chairX;
-    part.position.z -= 5.64;
-    chairSeat.add(part);
+  // Three independent doors create credible panel reveals without needing
+  // a high-triangle external model or any additional network requests.
+  for (let i = 0; i < 3; i++) {
+    const xDoor = (i - 1) * 0.485;
+    box(wardrobePaint, xDoor, 1.18, -0.274, 0.478, 2.21, 0.024, 0.009, clothingWardrobe);
+    box(wardrobeBlack, xDoor + (i === 0 ? 0.195 : -0.194), 1.14,
+      -0.297, 0.013, 0.342, 0.018, 0.005, clothingWardrobe);
+    box(brass, xDoor, 2.304, -0.289, 0.43, 0.003, 0.006, 0.001, clothingWardrobe).castShadow = false;
   }
-  chairGroup.add(chairSeat);
+  const bedroomWardrobeBounds = kit.movableBlock(8.41, -1.925, 9.91, -1.305);
+  kit.describeFurniture('bedroom-wardrobe', 'Vysoká šatníková skriňa',
+    [1.48, 0.56, 2.35], bedroomWardrobeBounds);
 
-  const realDesk = new THREE.Group();
-  const realChair = new THREE.Group();
-  realDesk.name = 'Realistický pracovný stôl GLB';
-  realChair.name = 'Realistická pracovná stolička GLB';
-  scene.add(realDesk, realChair);
-  void mountRealAsset(THREE, {
-    key: 'officeDesk', parent: realDesk,
-    position: [9.335, 0, 5.64], size: [0.57, 0.76, 1.18],
-    yaw: Math.PI / 2, priority: true,
-    onReady() { deskGroup.visible = false; kit.refreshReflections?.(); },
-  });
-  void mountRealAsset(THREE, {
-    key: 'officeChair', parent: realChair,
-    position: [chairX, 0, 5.64], size: [0.43, 0.89, 0.48],
-    // Combined with the room's 180° assembly rotation, this faces the seat
-    // toward the desk and keeps the backrest behind the occupant.
-    yaw: Math.PI / 2, priority: true,
-    onReady() { chairGroup.visible = false; kit.refreshReflections?.(); },
-  });
   let bedroomDesign = 'quiet';
   let bedPosition = 'preset';
 
   function placeBed(position) {
     bedPosition = position;
-    const offset = bedPosition === 'offset' ? (bedroomDesign === 'quiet' ? -0.14 : -0.20) : 0;
-    if (bedroomDesign === 'botanical') {
-      moveAssembly(THREE, bedGroup, bedObstacles, Math.PI, 8.61 + x + offset, 2.927);
-    } else {
-      const center = bedroomDesign === 'atelier' ? 8.58 : 8.42;
-      moveAssembly(THREE, bedGroup, bedObstacles, 0, center - x + offset, -8.257);
-    }
-    // Align the imported bed with the same design-dependent transformation.
+    const offset = bedPosition === 'offset' ? -0.13 : 0;
+    // Rotate 90°: headboard faces the WEST solid wall (x≈4.88),
+    // away from the bedroom balcony opening on the south side.
+    // Rotation maps old local headboard z≈4.23 to world x≈5.12.
+    const sideShift = bedroomDesign === 'atelier' ? 0.035 : 0;
+    moveAssembly(THREE, bedGroup, bedObstacles, Math.PI / 2,
+      0.89 + sideShift, 4.22 + offset);
     realBed.position.copy(bedGroup.position);
     realBed.rotation.copy(bedGroup.rotation);
-    rugGroup.position.x = 8.40 - 0.94 * x + offset * 0.62;
+    // The original rug belonged to the old bed orientation. Rotate and
+    // re-centre it too, with a shorter width to stay off the balcony threshold.
+    rugGroup.scale.set(0.77, 1, 0.74);
+    rugGroup.rotation.y = Math.PI / 2;
+    rugGroup.position.set(2.051 + sideShift, 0, 2.64 + offset);
   }
 
   describeFurniture('bed', 'Manželská posteľ', [1.92, 2.31, 1.29], bedBounds, {
@@ -981,16 +949,9 @@ function makeBedroom(kit) {
     const resetLayout = options.resetLayout ?? bedroomDesign !== design;
     bedroomDesign = design;
     placeBed(resetLayout ? 'preset' : bedPosition);
-    const deskZ = { quiet: -2.27, atelier: -3.13, botanical: -2.48 }[design];
-    moveAssembly(THREE, deskGroup, [deskBounds], Math.PI, 14.497, 5.64 + deskZ);
-    // Keep 18–22 cm of clearance between the desk and chair footprint.
-    // Previous pivot 14.355 placed the chair BACK inside the desktop.
-    moveAssembly(THREE, chairGroup, [chairBounds], Math.PI, 14.695, 5.64 + deskZ);
-    // Both GLB replacements follow original no-collision workstations.
-    realDesk.position.copy(deskGroup.position);
-    realDesk.rotation.copy(deskGroup.rotation);
-    realChair.position.copy(chairGroup.position);
-    realChair.rotation.copy(chairGroup.rotation);
+    // The new wardrobe is anchored to the same north wall in every design;
+    // materials change with the theme but furniture never blocks the window.
+    clothingWardrobe.visible = true;
   });
 
   const pendant = material(0xe8d6b6, {
