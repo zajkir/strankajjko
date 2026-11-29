@@ -67,7 +67,7 @@ export function displayPlan({
   tier = 'auto', moving = false, dpr = 1, width = 1, height = 1,
   device = deviceProfile(), budget = createFrameBudget(), pixelBudget,
 } = {}) {
-  const preference = tier === 'lite' || tier === 'high' ? tier : 'auto';
+  const preference = ['lite', 'high', 'ultra'].includes(tier) ? tier : 'auto';
   const native = natural(dpr, 1);
   const cssWidth = natural(width, 1);
   const cssHeight = natural(height, 1);
@@ -79,9 +79,10 @@ export function displayPlan({
   if (preference === 'lite') {
     ratioTarget = moving ? (device.software ? 0.69 : 0.82) : 1.0;
     pixels = moving ? Math.min(pixels, 950_000) : 2_500_000;
-  } else if (preference === 'high') {
-    if (!device.software) ratioTarget = moving ? Math.max(1.25, ratioTarget) : 2.0;
-    pixels *= moving ? 1.20 : 1.35;
+  } else if (preference === 'high' || preference === 'ultra') {
+    const ultra = preference === 'ultra' && !device.software && !device.constrained;
+    if (!device.software) ratioTarget = moving ? Math.max(ultra ? 1.30 : 1.25, ratioTarget) : ultra ? 2.35 : 2.0;
+    pixels *= moving ? (ultra ? 1.22 : 1.20) : (ultra ? 1.65 : 1.35);
   }
   if (moving && level) {
     const scale = MOTION_LEVELS[level];
@@ -94,7 +95,9 @@ export function displayPlan({
   // Give 1x desktop screens a sharper still frame without increasing walk cost.
   const canSupersample = !device.software && !device.coarse && !device.constrained;
   const dprCap = canSupersample
-    ? Math.max(native, preference === 'high' ? (moving ? 1.3 : 2.0) : (moving ? 1 : 1.35))
+    ? Math.max(native,
+      preference === 'ultra' ? (moving ? 1.35 : 2.35) :
+      preference === 'high' ? (moving ? 1.3 : 2.0) : (moving ? 1 : 1.35))
     : native;
   const fit = Math.min(
     dprCap, ratioTarget, Math.sqrt(maxPixels / (cssWidth * cssHeight)),
@@ -106,10 +109,10 @@ export function displayPlan({
   const pixelHeight = Math.max(1, Math.floor(cssHeight * ratio));
   const economicalLighting = preference === 'lite' || device.software || (preference === 'auto' && device.constrained);
   // Many local lights and AO are valuable for still images but costly while walking.
-  const lightingTier = economicalLighting ? 'lite' : (preference === 'high' && moving ? 'auto' : preference);
-  const geometryTier = preference === 'high' && device.software ? 'auto' : preference;
+  const lightingTier = economicalLighting ? 'lite' : ((preference === 'high' || preference === 'ultra') && moving ? 'auto' : preference);
+  const geometryTier = (preference === 'high' || preference === 'ultra') && device.software ? 'auto' : preference;
   const postProcess = !moving && !economicalLighting &&
-    (preference === 'high' || (!device.coarse && !device.constrained && preference === 'auto')) &&
-    pixelWidth * pixelHeight <= (preference === 'high' ? 3_500_000 : 2_400_000);
+    (preference === 'ultra' || preference === 'high' || (!device.coarse && !device.constrained && preference === 'auto')) &&
+    pixelWidth * pixelHeight <= (preference === 'ultra' ? 5_200_000 : preference === 'high' ? 3_500_000 : 2_400_000);
   return { ratio, pixelWidth, pixelHeight, lightingTier, geometryTier, postProcess };
 }

@@ -156,8 +156,20 @@ export function buildArchitecture(ctx) {
     const wet = zone === 'bathroom' || zone === 'wc';
     const finish = outdoors ? (bridge ? threshold : originalDeck) : wet ? materials.marble : materials.floorLight;
     const surface = deck(rect, finish, floorLevel, outdoors ? 0.60 : wet ? 1.58 : 1.4, outdoors && !bridge);
-    if (wet) bathSwap(surface, materials.navyMarble ?? finish, finish, materials.sandMarble ?? finish, zone);
-    else if (!outdoors) floorMeshes.push({ surface, zone });
+    if (wet) {
+      bathSwap(surface, materials.navyMarble ?? finish, finish, materials.sandMarble ?? finish, zone);
+      // Fine 600 mm slab joints, kept static so the merged architecture stays fast.
+      const jointFinish = mat('#8e8880', 0.96);
+      const inset = 0.022;
+      for (let at = x0 + 0.60; at < x1 - 0.14; at += 0.60) {
+        box(scene, jointFinish, at, floorLevel + 0.0013, z, 0.0020, 0.0009,
+          z1 - z0 - inset * 2, false);
+      }
+      for (let at = z0 + 0.60; at < z1 - 0.14; at += 0.60) {
+        box(scene, jointFinish, x, floorLevel + 0.0013, at,
+          x1 - x0 - inset * 2, 0.0009, 0.0020, false);
+      }
+    } else if (!outdoors) floorMeshes.push({ surface, zone });
   }
 
   function line(parent, axis, fixed, start, end, low, high, thickness, material, shadow = true) {

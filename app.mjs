@@ -67,7 +67,7 @@ initialize().catch(error => {
 async function initialize() {
   const { settings, saved } = loadStudio();
   const requestedQuality = new URLSearchParams(location.search).get('kvalita');
-  if (['auto', 'high', 'lite'].includes(requestedQuality)) settings.quality = requestedQuality;
+  if (['auto', 'high', 'ultra', 'lite'].includes(requestedQuality)) settings.quality = requestedQuality;
   function updateQualityLink() {
     if (!requestedQuality || location.protocol === 'file:' || !globalThis.history?.replaceState) return;
     const url = new URL(location.href);
@@ -1065,7 +1065,13 @@ async function initialize() {
       living.setQuality?.(geometryTier);
       outside.setQuality?.(geometryTier);
     }
-    const desiredShadowResolution = Math.min(display.lightingTier === 'high' ? 3072 : 2048, device.maxTextureSize);
+    // Keep shadow allocations stable while moving so a high-quality walk never thrashes GPU memory.
+    const premiumShadows = !device.software && !device.coarse;
+    const desiredShadowResolution = Math.min(
+      settings.quality === 'ultra' && premiumShadows ? 4096 :
+      settings.quality === 'high' && premiumShadows ? 3072 : 2048,
+      device.maxTextureSize
+    );
     if (shadowResolution !== desiredShadowResolution) {
       shadowResolution = desiredShadowResolution;
       sun.shadow.mapSize.set(shadowResolution, shadowResolution);
@@ -1076,7 +1082,7 @@ async function initialize() {
       budgetLights = effectiveTier === 'lite';
       renderer.shadowMap.enabled = !budgetLights;
       sun.castShadow = !budgetLights;
-      const fullLighting = effectiveTier === 'high';
+      const fullLighting = effectiveTier === 'high' || effectiveTier === 'ultra';
       roomFill.visible = !fullLighting;
       adjacentFill.visible = effectiveTier === 'auto';
       for (const [, light] of roomBounces) light.visible = fullLighting;

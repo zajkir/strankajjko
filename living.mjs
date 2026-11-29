@@ -664,12 +664,12 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
     return randomSeed / 4294967296;
   }
   const weave = document.createElement('canvas');
-  weave.width = weave.height = 256;
+  weave.width = weave.height = 512;
   const weaveCtx = weave.getContext('2d');
-  const pixels = weaveCtx.createImageData(256, 256);
-  for (let j = 0; j < 256; j++) {
-    for (let i = 0; i < 256; i++) {
-      const address = (j * 256 + i) * 4;
+  const pixels = weaveCtx.createImageData(512, 512);
+  for (let j = 0; j < 512; j++) {
+    for (let i = 0; i < 512; i++) {
+      const address = (j * 512 + i) * 4;
       const shade = Math.floor(211 + 8 * Math.cos(i * Math.PI / 2) + 9 * Math.sin(j * Math.PI / 2) + random() * 27);
       pixels.data.set([shade, shade, shade, 255], address);
     }
@@ -678,6 +678,7 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   const weaveTexture = new THREE.CanvasTexture(weave);
   weaveTexture.colorSpace = THREE.SRGBColorSpace;
   weaveTexture.wrapS = weaveTexture.wrapT = THREE.RepeatWrapping;
+  weaveTexture.anisotropy = 8;
   const rugMap = weaveTexture.clone();
   rugMap.repeat.set(5, 5);
   rugMap.needsUpdate = true;
@@ -890,10 +891,10 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   // Umelecké predmety a úložný priestor
   function artTexture(design, variant) {
     const print = document.createElement('canvas');
-    print.width = 384;
-    print.height = 480;
+    print.width = 768;
+    print.height = 960;
     const ctx = print.getContext('2d');
-    ctx.scale(0.8, 0.8);
+    ctx.scale(1.6, 1.6);
     ctx.fillStyle = design === 'atelier' ? '#d8c2a9' : '#e7decd';
     ctx.fillRect(0, 0, 480, 600);
     if (design === 'botanical') {
@@ -1125,7 +1126,7 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   function kitchenTiles(name) {
     if (glazedTile.has(name)) return glazedTile.get(name);
     const { glaze, grout } = tileColors[name];
-    const size = 256;
+    const size = 512;
     function bitmap() {
       const canvas = document.createElement('canvas');
       canvas.width = canvas.height = size;
@@ -1136,11 +1137,11 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
     const height = bitmap();
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
-        const u = x % 32;
-        const v = y % 64;
-        const edge = Math.min(u, 31 - u, v, 63 - v);
-        const shoulder = THREE.MathUtils.smoothstep(edge, 0.5, 2.5);
-        const tile = Math.floor(x / 32) + Math.floor(y / 64) * 8;
+        const u = x % 64;
+        const v = y % 128;
+        const edge = Math.min(u, 63 - u, v, 127 - v);
+        const shoulder = THREE.MathUtils.smoothstep(edge, 1.0, 5.0);
+        const tile = Math.floor(x / 64) + Math.floor(y / 128) * 8;
         const grain = Math.sin(x * 1.73 + y * 2.28) * 0.8 + Math.sin(x * 0.39 - y * 0.74) * 1.8;
         const glazeShift = Math.sin(tile * 2.3999) * 9 + Math.sin(tile * 1.87) * 8;
         const waviness = Math.cos(u * 0.20 + v * 0.27) * 2.4 + Math.sin(u * 0.69 - v * 0.22) * 1.9;
@@ -1159,6 +1160,7 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
       if (color) map.colorSpace = THREE.SRGBColorSpace;
       map.wrapS = map.wrapT = THREE.RepeatWrapping;
       map.channel = 1;
+      map.anisotropy = 8;
       return map;
     }
     const result = { map: texture(albedo, true), bumpMap: texture(height) };

@@ -41,7 +41,7 @@ export function normalizeStudio(value) {
     light: enumValue(value?.light, lightNames, 'day'),
     level: percent(value?.level, 0, 200, 100),
     warmth: percent(value?.warmth, 0, 100, 50),
-    quality: ['auto', 'high', 'lite'].includes(value?.quality) ? value.quality : 'auto',
+    quality: ['auto', 'high', 'ultra', 'lite'].includes(value?.quality) ? value.quality : 'auto',
   };
 }
 
