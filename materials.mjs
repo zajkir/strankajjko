@@ -20,8 +20,8 @@ export function createMaterials(THREE, {
     lite: { floor: 2, grain: 2, standard: 1, normal: 1, roughness: 1 },
     auto: coarsePointer
       ? { floor: 4, grain: 4, standard: 2, normal: 2, roughness: 1 }
-      : { floor: 8, grain: 6, standard: 4, normal: 3, roughness: 2 },
-    high: { floor: 12, grain: 8, standard: 4, normal: 4, roughness: 2 },
+      : { floor: 10, grain: 8, standard: 4, normal: 4, roughness: 3 },
+    high: { floor: 16, grain: 12, standard: 8, normal: 8, roughness: 4 },
   };
   let quality = 'auto';
 
