@@ -681,8 +681,15 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   weaveTexture.anisotropy = 8;
   const rugMap = weaveTexture.clone();
   rugMap.repeat.set(5, 5);
+  rugMap.anisotropy = 12;
   rugMap.needsUpdate = true;
-  const rug = standard(0xb8ab94, 0.98, { map: rugMap, bumpMap: rugMap, bumpScale: 0.012 });
+  // Wool fibres need a soft retroreflection (sheen), not the hard plastic
+  // specular response of a plain MeshStandardMaterial.
+  const rug = new THREE.MeshPhysicalMaterial({
+    color: 0xb8ab94, map: rugMap, bumpMap: rugMap, bumpScale: 0.009,
+    roughness: 1, metalness: 0, sheen: 0.87, sheenColor: 0xf0e2d0,
+    sheenRoughness: 0.84, ior: 1.42, envMapIntensity: 0.32,
+  });
   const rugBorder = standard(0x9a8b74, 0.92);
   const rustThread = standard(0x9d6d50, 0.95, { map: rugMap });
   const greenThread = standard(0x867a59, 0.97, { map: rugMap });
