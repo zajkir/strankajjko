@@ -921,6 +921,19 @@ function makeBedroom(kit) {
   const chairBounds = movableBlock(8.56, 5.40, 9.075, 5.90);
   describeFurniture('desk', 'Pracovný stôl', [1.19, 0.54, 0.80], deskBounds);
   const chairGroup = collect(chairStart);
+  // Rotate the original upholstered chair *around its seat centre*, not the
+  // room origin. Its backrest was on the desk side; the occupant faced the
+  // balcony rather than the desktop. The GLB receives the same 180° correction.
+  const chairSeat = new THREE.Group();
+  chairSeat.position.set(chairX, 0, 5.64);
+  chairSeat.rotation.y = Math.PI;
+  for (const part of [...chairGroup.children]) {
+    part.position.x -= chairX;
+    part.position.z -= 5.64;
+    chairSeat.add(part);
+  }
+  chairGroup.add(chairSeat);
+
   const realDesk = new THREE.Group();
   const realChair = new THREE.Group();
   realDesk.name = 'Realistický pracovný stôl GLB';
@@ -935,7 +948,9 @@ function makeBedroom(kit) {
   void mountRealAsset(THREE, {
     key: 'officeChair', parent: realChair,
     position: [chairX, 0, 5.64], size: [0.43, 0.89, 0.48],
-    yaw: -Math.PI / 2, priority: true,
+    // Combined with the room's 180° assembly rotation, this faces the seat
+    // toward the desk and keeps the backrest behind the occupant.
+    yaw: Math.PI / 2, priority: true,
     onReady() { chairGroup.visible = false; kit.refreshReflections?.(); },
   });
   let bedroomDesign = 'quiet';
@@ -1958,59 +1973,125 @@ function makeWC(kit) {
     onReady() { kit.setFurnitureModel('wc-bowl', 'real'); },
   });
 
-  const basinX = 6.901;
-  const basinZ = -0.068;
+  // Fully remodelled compact wall-hung WC basin. The former corner-basin GLB
+  // projected a large, bathtub-like shell into this 0.9m wide WC, intersected
+  // decorative items and was never an appropriate fixture for this wall.
+  // Keep a small, physically recessed 35 × 25 cm porcelain basin centred
+  // below its mirror. No external download, pedestal or duplicate overlay.
+  const basinX = 6.861;
+  const basinZ = -0.082;
   const naturalOak = materials.oakVeneer ?? materials.walnut;
   const warmOak = naturalOak.clone();
-  warmOak.color.set(0xe7c7a4);
+  warmOak.color.set(0xcba987);
+  warmOak.roughness = 0.75;
+  const stone = materials.sandMarble ?? materials.limestone;
+
+  // Each option is a compact wall-mounted cabinet/shelf BELOW the porcelain.
+  // The top of every cabinet is below 0.77m, leaving space for the hollow
+  // porcelain bottom rather than clipping through the bowl interior.
   const oakStart = scene.children.length;
-  box(warmOak, basinX, 0.703, basinZ, 0.334, 0.264, 0.238, 0.024);
-  box(brass, basinX, 0.739, basinZ + 0.121, 0.078, 0.011, 0.012, 0.003);
+  box(warmOak, basinX, 0.657, basinZ - 0.008, 0.318, 0.202, 0.200, 0.014);
+  box(brass, basinX, 0.680, basinZ + 0.098, 0.082, 0.007, 0.010, 0.003);
   const oakBase = collect(oakStart);
 
   const stoneStart = scene.children.length;
-  const stone = materials.sandMarble ?? materials.limestone;
-  box(stone, basinX, 0.797, basinZ, 0.342, 0.063, 0.249, 0.021);
-  cylinder(brass, basinX, 0.676, basinZ - 0.02, 0.019, 0.184, 0.019, 20);
+  box(stone, basinX, 0.708, basinZ - 0.007, 0.331, 0.103, 0.221, 0.012);
+  box(brass, basinX, 0.643, basinZ - 0.085, 0.266, 0.014, 0.018, 0.003);
   const stoneBase = collect(stoneStart);
 
   const paintStart = scene.children.length;
-  box(lacquer, basinX, 0.699, basinZ, 0.329, 0.271, 0.237, 0.017);
+  box(lacquer, basinX, 0.657, basinZ - 0.008, 0.318, 0.202, 0.200, 0.014);
+  box(brass, basinX, 0.680, basinZ + 0.098, 0.082, 0.007, 0.010, 0.003);
   const paintBase = collect(paintStart);
-  const realSmallSink = new THREE.Group();
-  realSmallSink.name = 'Umývadlo WC GLB';
-  scene.add(realSmallSink);
+
   const wcModels = modelSet('oak', [
-    ['oak', 'Kompaktná dubová skrinka', [oakBase]],
-    ['stone', 'Závesná kamenná polica', [stoneBase]],
-    ['lacquer', 'Hladká lakovaná skrinka', [paintBase]],
-    ['real', 'Realistické malé umývadlo (GLB)', [realSmallSink]],
+    ['oak', 'Závesná dubová skrinka', [oakBase]],
+    ['stone', 'Kompaktná kamenná konzola', [stoneBase]],
+    ['lacquer', 'Závesná lakovaná skrinka', [paintBase]],
   ]);
-  kit.detailMaterial('wcVanity', [oakBase, stoneBase, paintBase], [warmOak, stone, lacquer], kit.caseFinishes());
-  const miniSink = [
-    [0.144, 0, 0.098], [0.167, 0.039, 0.121], [0.171, 0.073, 0.125], [0.153, 0.078, 0.105],
-    [0.127, 0.069, 0.083], [0.108, 0.036, 0.068], [0.001, 0.029, 0.001],
+  kit.detailMaterial('wcVanity', [oakBase, stoneBase, paintBase],
+    [warmOak, stone, lacquer], kit.caseFinishes());
+
+  // Rounded-rectangle ceramic surface with a REAL recessed interior. A flat
+  // slab hidden behind a separate sink was the source of the old intersections.
+  // Seven carefully shaped rings create the porcelain rim, bowl and sump.
+  const profile = [
+    [0.170, 0.123, 0.799],
+    [0.171, 0.123, 0.846],
+    [0.159, 0.114, 0.852],
+    [0.148, 0.104, 0.842],
+    [0.132, 0.091, 0.812],
+    [0.098, 0.070, 0.778],
+    [0.032, 0.023, 0.762],
+    [0.012, 0.009, 0.761],
   ];
-  const oldWCSinkStart = scene.children.length;
-  mesh(loftGeometry(THREE, miniSink, 0.67, 40), ceramic, basinX, 0.828, basinZ);
-  cylinder(brass, basinX, 0.857, basinZ, 0.016, 0.004, 0.016, 18);
-  tube(brass, [[basinX, 0.876, -0.165], [basinX, 1.011, -0.160], [basinX, 1.034, -0.093],
-    [basinX, 1.011, -0.050]], 0.024, 12);
-  const sinkBlock = movableBlock(6.727, -0.198, 7.075, 0.057);
-  const oldWCSinkParts = scene.children.slice(oldWCSinkStart);
-  const originalWCSinkApply = wcModels.apply;
-  wcModels.apply = id => {
-    const ok = originalWCSinkApply(id);
-    if (ok) oldWCSinkParts.forEach(item => { item.visible = id !== 'real'; });
-    return ok;
-  };
-  describeFurniture('wc-vanity', 'Umývadlo vo WC', [0.35, 0.26, 0.91], sinkBlock, null, wcModels);
-  void mountRealAsset(THREE, {
-    // Compact wall-mounted ceramic basin at usable height, without a pedestal.
-    key: 'smallSink', parent: realSmallSink, position: [basinX, 0.71, basinZ],
-    size: [0.34, 0.26, 0.25], yaw: -Math.PI / 2,
-    onReady() { kit.setFurnitureModel('wc-vanity', 'real'); },
+  const segments = 56, positions = [], indices = [];
+  for (const [radiusX, radiusZ, height] of profile) {
+    for (let i = 0; i < segments; i++) {
+      const angle = 2 * Math.PI * i / segments;
+      const sin = Math.sin(angle), cos = Math.cos(angle);
+      const superellipse = x => Math.sign(x) * Math.pow(Math.abs(x), 0.72);
+      positions.push(
+        basinX + radiusX * superellipse(cos),
+        height,
+        basinZ + radiusZ * superellipse(sin),
+      );
+    }
+  }
+  for (let row = 0; row < profile.length - 1; row++) {
+    for (let i = 0; i < segments; i++) {
+      const next = (i + 1) % segments;
+      const a = row * segments + i, b = row * segments + next;
+      const c = (row + 1) * segments + i, d = (row + 1) * segments + next;
+      indices.push(a, c, b, b, c, d);
+    }
+  }
+  const basinGeometry = new THREE.BufferGeometry();
+  basinGeometry.setAttribute('position',
+    new THREE.Float32BufferAttribute(positions, 3));
+  basinGeometry.setIndex(indices);
+  basinGeometry.computeVertexNormals();
+  const porcelain = new THREE.MeshPhysicalMaterial({
+    color: 0xf5f3ef, metalness: 0, roughness: 0.21,
+    clearcoat: 0.52, clearcoatRoughness: 0.13,
+    ior: 1.5, envMapIntensity: 0.82,
+    side: THREE.DoubleSide,
   });
+  const sinkBowl = mesh(basinGeometry, porcelain, 0, 0, 0);
+  sinkBowl.castShadow = true;
+  sinkBowl.receiveShadow = true;
+
+  // Precision metal drain at the bottom of the basin. The spout sits at the
+  // REAR centre and projects toward the bowl; no ornaments are inside it.
+  const brushedChrome = new THREE.MeshPhysicalMaterial({
+    color: 0xd3d4d0, metalness: 0.91, roughness: 0.23,
+    clearcoat: 0.18, envMapIntensity: 1.18,
+  });
+  const darkDrain = material(0x4d504e, { metalness: 0.56, roughness: 0.38 });
+  const drain = cylinder(brushedChrome, basinX, 0.764, basinZ,
+    0.020, 0.003, undefined, 32);
+  drain.castShadow = false;
+  const drainCore = cylinder(darkDrain, basinX, 0.766, basinZ,
+    0.010, 0.0015, undefined, 26);
+  drainCore.castShadow = false;
+  cylinder(brushedChrome, basinX, 0.898, basinZ - 0.177,
+    0.018, 0.078, undefined, 30);
+  const faucetNeck = tube(brushedChrome, [
+    [basinX, 0.932, basinZ - 0.177],
+    [basinX, 0.976, basinZ - 0.175],
+    [basinX, 0.988, basinZ - 0.145],
+    [basinX, 0.985, basinZ - 0.089],
+  ], 0.023, 24);
+  faucetNeck.castShadow = true;
+  cylinder(brushedChrome, basinX, 0.980, basinZ - 0.091,
+    0.009, 0.013, undefined, 24);
+  const lever = box(brushedChrome, basinX + 0.030, 0.956,
+    basinZ - 0.177, 0.050, 0.008, 0.011, 0.003);
+  lever.castShadow = false;
+
+  const sinkBlock = movableBlock(6.683, -0.209, 7.039, 0.053);
+  describeFurniture('wc-vanity', 'Kompaktné závesné umývadlo',
+    [0.35, 0.26, 0.86], sinkBlock, null, wcModels);
 
   // WC previously had no mirror at all; this one now receives true planar reflections.
   mirror(kit, 6.861, 1.468, -0.235, 0.434, 0.690, 0, 'wc');
@@ -2024,14 +2105,7 @@ function makeWC(kit) {
     'wc-vanity-light', 'Svetlo zrkadla WC');
   mirrorLight.userData.emitter = { material: wcGlow, strength: 1.0 };
 
-  // Small porcelain washroom accessories at real scale, not just flat decals.
-  const frosted = material(0xdfe4da, { roughness: 0.40, metalness: 0.05 });
-  const amberSoap = material(0x6e5944, { roughness: 0.25, metalness: 0.03 });
-  box(frosted, 6.795, 0.876, -0.113, 0.042, 0.063, 0.046, 0.010);
-  cylinder(brass, 6.795, 0.918, -0.113, 0.010, 0.017, undefined, 18);
-  box(brass, 6.810, 0.927, -0.113, 0.038, 0.005, 0.007, 0.002);
-  const soap = sphere(amberSoap, 6.797, 0.840, -0.016, 0.027, 0.009, 0.016);
-  soap.castShadow = false;
+  // Keep the washbasin clear: old soap and dispenser meshes intersected the bowl.
 
   const toiletPaper = material(0xe9dfce, { roughness: 0.88, map: materials.fabric.map });
   const spindle = cylinder(brass, 7.047, 0.690, 0.827, 0.011, 0.149, 0.011, 12);
