@@ -212,6 +212,7 @@ export function createMaterials(THREE, {
       envMapIntensity: 0.62,
     }),
     setQuality(tier) {
+      if (tier === 'ultra') tier = 'high';
       if (!Object.hasOwn(sampling, tier)) tier = 'auto';
       if (quality === tier) return;
       quality = tier;
