@@ -1612,9 +1612,11 @@ function makeBath(kit) {
     [1.52, 0.72, 2.10], tubBlock, null, showerModels);
 
   function drainCover(x, y, z, radius) {
-    own(cylinder(brass, x, y, z, radius, 0.004, radius - 0.001, 28));
-    own(cylinder(drain, x, y + 0.0022, z, radius * 0.83, 0.0014, undefined, 24));
-    own(cylinder(brass, x, y + 0.0038, z, radius * 0.68, 0.0028, undefined, 24));
+    // This helper is used by the washbasin, not by the shower. Keep those
+    // parts independent so changing shower finishes does not recolour taps.
+    cylinder(brass, x, y, z, radius, 0.004, radius - 0.001, 28);
+    cylinder(drain, x, y + 0.0022, z, radius * 0.83, 0.0014, undefined, 24);
+    cylinder(brass, x, y + 0.0038, z, radius * 0.68, 0.0028, undefined, 24);
   }
 
   const vanityZ = 2.018;
