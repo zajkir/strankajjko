@@ -1,4 +1,5 @@
 import { decks, renderPlan, roomDetails, sourceDimensions } from './plan.mjs';
+import { detailGroups } from './detail-options.mjs';
 import pdfModule from './vendor/report/jspdf.mjs';
 import { reportSans, reportBold, reportSerif } from './vendor/report/fonts.mjs';
 
@@ -97,6 +98,18 @@ const designKey = value => {
   return Object.keys(designs).find(key => key === requested || keyText(designs[key].name) === requested);
 };
 
+function selectedDetails(details) {
+  if (!details || typeof details !== 'object' || Array.isArray(details)) return [];
+  return detailGroups.flatMap(group => {
+    const rows = group.fields.flatMap(field => {
+      if (!Object.hasOwn(details, field.key)) return [];
+      const selected = field.options.find(option => option.id === details[field.key]);
+      return selected ? [{ field: field.label, choice: selected.label, swatch: selected.swatch }] : [];
+    });
+    return rows.length ? [{ title: group.label, rows }] : [];
+  });
+}
+
 function variantsFrom(preferences) {
   const items = Array.isArray(preferences) ? preferences : preferences?.variants ?? [preferences ?? {}];
   const variants = (items.length ? items : [{}]).map((input, index) => {
@@ -109,7 +122,8 @@ function variantsFrom(preferences) {
     const overrides = Object.fromEntries(Object.entries(item.overrides ?? {}).map(([room, value]) => [room, designKey(value)])
       .filter(([room, value]) => roomDetails[room] && value && value !== design));
     return {
-      design, theme, floor, bath, mode, overrides, level: numeric(item.level), warmth: numeric(item.warmth),
+      design, theme, floor, bath, mode, overrides, details: selectedDetails(item.details),
+      level: numeric(item.level), warmth: numeric(item.warmth),
       id: item.id ?? design, title: printable(item.title ?? item.name ?? item.label ?? theme.name) || `Návrh ${index + 1}`,
     };
   });
@@ -520,6 +534,68 @@ function drawMaterials(pdf, variant) {
   paragraph(pdf, 'Farby zodpovedajú digitálnemu návrhu. Konkrétny dekor a odtieň sa dajú potvrdiť porovnaním fyzických vzoriek v konkrétnom osvetlení.', margin, y + 3, bodyWidth, { size: 9 });
 }
 
+function detailSwatch(value) {
+  if (typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value)) return null;
+  return [1, 3, 5].map(index => parseInt(value.slice(index, index + 2), 16));
+}
+
+function prepareDetailCard(pdf, group, width) {
+  const rows = group.rows.map(row => {
+    const swatch = detailSwatch(row.swatch);
+    font(pdf, 'BytSans', 8.1, muted);
+    const label = pdf.splitTextToSize(printable(row.field), width - 10);
+    font(pdf, 'BytSans', 9.4, ink, 'bold');
+    const choice = pdf.splitTextToSize(printable(row.choice), width - (swatch ? 16 : 10));
+    return { label, choice, swatch, height: label.length * 3.55 + choice.length * 4.0 + 2 };
+  });
+  return { title: group.title, rows, height: rows.reduce((height, row) => height + row.height, 16.5) };
+}
+
+function drawDetailCard(pdf, card, x, y, width) {
+  pdf.setFillColor(...tint);
+  pdf.roundedRect(x, y, width, card.height, 1.4, 1.4, 'F');
+  font(pdf, 'BytSans', 11, bronze, 'bold');
+  text(pdf, card.title, x + 5, y + 8);
+  rule(pdf, y + 10.5, x + 5, width - 10);
+  let baseline = y + 15;
+  for (const row of card.rows) {
+    font(pdf, 'BytSans', 8.1, muted);
+    row.label.forEach((line, index) => text(pdf, line, x + 5, baseline + index * 3.55));
+    const choiceY = baseline + row.label.length * 3.55;
+    let choiceX = x + 5;
+    if (row.swatch) {
+      pdf.setFillColor(...row.swatch);
+      pdf.roundedRect(choiceX, choiceY - 2.6, 3.5, 3.5, .55, .55, 'F');
+      choiceX += 5.4;
+    }
+    font(pdf, 'BytSans', 9.4, ink, 'bold');
+    row.choice.forEach((line, index) => text(pdf, line, choiceX, choiceY + index * 4.0));
+    baseline += row.height;
+  }
+}
+
+function drawDetails(pdf, variant) {
+  if (!variant.details.length) return;
+  const gap = 7;
+  const width = (bodyWidth - gap) / 2;
+  const start = 65;
+  const bottom = 277;
+  const startPage = () => section(pdf, 'Prispôsobenie', 'Detaily podľa miestností', variant.title);
+  const cards = variant.details.map(group => prepareDetailCard(pdf, group, width));
+  startPage();
+  let y = start;
+  for (let index = 0; index < cards.length; index += 2) {
+    const pair = cards.slice(index, index + 2);
+    const height = Math.max(...pair.map(card => card.height));
+    if (y > start && y + height > bottom) {
+      startPage();
+      y = start;
+    }
+    pair.forEach((card, column) => drawDetailCard(pdf, card, margin + column * (width + gap), y, width));
+    y += height + gap;
+  }
+}
+
 const floorArea = ['living', 'bedroom', 'hall'].reduce((sum, room) => sum + documentedArea(room), 0);
 const orderedFloor = Math.ceil(floorArea * 1.08);
 const assumedWetTileArea = 20;
@@ -635,6 +711,7 @@ export async function buildReport({ preferences, views = [], planSvg, measuremen
   drawFurniture(pdf, objects);
   for (const variant of variants) {
     drawMaterials(pdf, variant);
+    drawDetails(pdf, variant);
     drawBudget(pdf, variant);
   }
   footers(pdf);

@@ -16,7 +16,8 @@ export function furnishRooms(ctx) {
     tick: kit.tick,
     getFurniture: kit.getFurniture,
     setFurniture: kit.setFurniture,
-    setFurnitureModel: kit.setFurnitureModel
+    setFurnitureModel: kit.setFurnitureModel,
+    applyDetails: kit.applyDetails
   };
 }
 
@@ -32,6 +33,8 @@ function makeRoomKit({ THREE, scene, materials, block, lamp, bathSwap, invalidat
   const designUpdates = new Map();
   const storageAnimations = [];
   const furniture = [];
+  const detailBindings = new Map();
+  let detailValues = {};
   let zone = 'bedroom';
   let storageOpen = false;
   let storageProgress = 0;
@@ -156,6 +159,7 @@ function makeRoomKit({ THREE, scene, materials, block, lamp, bathSwap, invalidat
 
   function setFurnitureModel(id, selection) {
     if (!furniture.find(item => item.id === id)?.modelSet?.apply(selection)) return false;
+    updateDetails();
     refreshReflections();
     invalidate?.();
     return true;
@@ -168,6 +172,75 @@ function makeRoomKit({ THREE, scene, materials, block, lamp, bathSwap, invalidat
     refreshReflections();
     invalidate?.();
     return true;
+  }
+
+  function detail(key, update) {
+    if (!detailBindings.has(key)) detailBindings.set(key, []);
+    detailBindings.get(key).push(update);
+  }
+
+  function updateDetails() {
+    let changed = false;
+    for (const [key, setters] of detailBindings) {
+      for (const update of setters) changed = Boolean(update(detailValues[key])) || changed;
+    }
+    return changed;
+  }
+
+  function applyDetails(values = {}) {
+    detailValues = { ...values };
+    if (updateDetails()) {
+      refreshReflections();
+      invalidate?.();
+    }
+  }
+
+  function detailMaterial(key, roots, sourceMaterials, finishes) {
+    const records = new Map();
+    for (const root of roots) root.traverse(object => {
+      if (object.isMesh && sourceMaterials.includes(object.material)) records.set(object, object.material);
+    });
+    detail(key, choice => {
+      let changed = false;
+      const selection = Object.hasOwn(finishes, choice) ? finishes[choice] : null;
+      for (const [object, baseline] of records) {
+        const finish = selection instanceof Map ? selection.get(baseline) ?? baseline : selection ?? baseline;
+        if (object.material === finish) continue;
+        object.material = finish;
+        changed = true;
+      }
+      return changed;
+    });
+  }
+
+  function caseFinishes() {
+    return {
+      oak: materials.oakVeneer ?? materials.walnut,
+      walnut: materials.walnut,
+      stone: materials.sandMarble ?? materials.limestone,
+    };
+  }
+
+  function metalFinishes() {
+    const chrome = materials.brass.clone();
+    chrome.color.set(0xcdd0d1);
+    chrome.metalness = 0.94;
+    chrome.roughness = 0.24;
+    const black = materials.brass.clone();
+    black.color.set(0x2e2c29);
+    black.metalness = 0.31;
+    black.roughness = 0.56;
+    return { brass: materials.brass, chrome, black };
+  }
+
+  function textileFinishes(bases, palettes) {
+    return Object.fromEntries(Object.entries(palettes).map(([id, colors]) => [
+      id, new Map(bases.map((baseline, i) => {
+        const material = baseline.clone();
+        material.color.set(colors[i]);
+        return [baseline, material];
+      }))
+    ]));
   }
 
   function collect(start) {
@@ -274,6 +347,7 @@ function makeRoomKit({ THREE, scene, materials, block, lamp, bathSwap, invalidat
     getStorageOpen: () => storageOpen,
     setReflectionQuality, setReflectionMotion, refreshReflections, collect, mirrorReleases,
     movableBlock, describeFurniture, getFurniture, setFurniture, modelSet, setFurnitureModel,
+    applyDetails, detail, detailMaterial, caseFinishes, metalFinishes, textileFinishes,
     getReflectionState: () => [reflectionVersion, reflectionQuality, mirrorMotion]
   };
 }
@@ -404,42 +478,74 @@ function makeBedroom(kit) {
   designOnly(copies(boxGeometry(0.103, 1.36, 0.030, 0.008), oakPanel, positions(18, 0.735, 4.277)), 'botanical');
   box(stone, backingCenter, 1.438, 4.269, backingWidth + 0.016, 0.024, 0.116, 0.008);
 
-  const upholsteryStart = scene.children.length;
+  const linenHeadStart = scene.children.length;
   box(headboard, x, 0.77, 4.362, 1.965, 1.04, 0.124, 0.061);
   for (const index of [-3, -2, -1, 0, 1, 2, 3]) {
     const height = 0.849 + 0.172 * (1 - Math.abs(index) / 5);
     box(headboard, x + index * 0.277, 0.28 + height / 2, 4.433, 0.271, height, 0.16, 0.077);
   }
-  box(headboard, x, 0.253, 5.49, 1.91, 0.29, 2.14, 0.098);
-  const linenFrame = collect(upholsteryStart);
+  const linenHead = collect(linenHeadStart);
+  const linenFrame = box(headboard, x, 0.253, 5.49, 1.91, 0.29, 2.14, 0.098);
 
-  const oakStart = scene.children.length;
-  box(oakPanel, x, 0.224, 5.486, 1.949, 0.249, 2.18, 0.046);
+  const oakHeadStart = scene.children.length;
   box(oakPanel, x, 0.785, 4.367, 1.968, 0.961, 0.111, 0.053);
   box(oak, x, 1.21, 4.419, 1.956, 0.069, 0.073, 0.023);
   box(oak, x, 0.526, 4.429, 1.956, 0.057, 0.064, 0.022);
   const slats = Array.from({ length: 16 }, (_, i) => [x - 0.885 + i * 0.118, 0.851, 4.431]);
   copies(boxGeometry(0.063, 0.588, 0.067, 0.024), oakPanel, slats);
-  const oakFrame = collect(oakStart);
+  const oakHead = collect(oakHeadStart);
+  const oakFrame = box(oakPanel, x, 0.224, 5.486, 1.949, 0.249, 2.18, 0.046);
 
-  const hotelStart = scene.children.length;
+  const upholsteredHeadStart = scene.children.length;
   const saddle = designFinish(material(0xb48668, { roughness: 0.81, ...weave }), {
     quiet: 0xb68c6e, atelier: 0x967058, botanical: 0x81705a,
   });
-  box(walnut, x, 0.224, 5.498, 1.936, 0.226, 2.176, 0.045);
   box(saddle, x, 0.794, 4.381, 1.967, 1.009, 0.159, 0.077);
   for (let i = 0; i < 3; i++) {
     const face = box(saddle, x + (i - 1) * 0.627, 0.826, 4.448,
       0.626, i === 1 ? 0.878 : 0.839, 0.136, 0.065);
     face.rotation.y = (1 - i) * 0.035;
   }
-  const hotelFrame = collect(hotelStart);
+  const hotelHead = collect(upholsteredHeadStart);
+  const hotelFrame = box(walnut, x, 0.224, 5.498, 1.936, 0.226, 2.176, 0.045);
   const bedModels = modelSet('linen', [
-    ['linen', 'Oblé čalúnené čelo', [linenFrame]],
-    ['oak', 'Rám z prírodného duba', [oakFrame]],
-    ['hotel', 'Hotelové čalúnenie a orech', [hotelFrame]],
+    ['linen', 'Oblé čalúnené čelo', [linenFrame, linenHead]],
+    ['oak', 'Rám z prírodného duba', [oakFrame, oakHead]],
+    ['hotel', 'Hotelové čalúnenie a orech', [hotelFrame, hotelHead]],
   ]);
+  const heads = { linen: linenHead, oak: oakHead, hotel: hotelHead };
+  const headChoices = { 'ivory-linen': 'linen', 'natural-oak': 'oak', tobacco: 'hotel' };
+  const ivoryHead = linen.clone();
+  ivoryHead.color.set(0xe4d4bf);
+  const naturalHead = oak.clone();
+  naturalHead.color.set(0xe3c4a1);
+  const tobaccoHead = saddle.clone();
+  tobaccoHead.color.set(0x9d6849);
+  const headFinishes = { 'ivory-linen': ivoryHead, 'natural-oak': naturalHead, tobacco: tobaccoHead };
+  const headMeshes = new Map();
+  for (const head of Object.values(heads)) head.traverse(object => {
+    if (object.isMesh) headMeshes.set(object, object.material);
+  });
+  kit.detail('bedHeadboard', choice => {
+    const selected = Object.hasOwn(headChoices, choice) ? headChoices[choice] : bedModels.current();
+    let changed = false;
+    for (const [id, group] of Object.entries(heads)) {
+      const visible = id === selected;
+      if (group.visible === visible) continue;
+      group.visible = visible;
+      changed = true;
+    }
+    for (const [object, original] of headMeshes) {
+      const finish = Object.hasOwn(headFinishes, choice) ? headFinishes[choice] : original;
+      if (object.material === finish) continue;
+      object.material = finish;
+      changed = true;
+    }
+    return changed;
+  });
+
   box(charcoal, x, 0.101, 5.48, 1.64, 0.188, 1.91, 0.052);
+  const linensStart = scene.children.length;
   box(softIvory, x, 0.456, 5.51, 1.81, 0.218, 2.04, 0.092);
   cream.side = THREE.DoubleSide;
   function duvetPoint(u, v) {
@@ -513,6 +619,13 @@ function makeBedroom(kit) {
     new THREE.Vector3(), new THREE.Vector3(0.006, -0.029, 0.018), new THREE.Vector3(0.011, -0.043, 0.012)
   ]);
   copies(new THREE.TubeGeometry(stitch, 4, 0.0035, 5, false), sage, tassels);
+  const linens = collect(linensStart);
+  const textileBases = [cream, edgeLinen, softIvory, sand, sage];
+  kit.detailMaterial('bedBedding', [linens], textileBases, kit.textileFinishes(textileBases, {
+    ivory: [0xf1e8d8, 0xddd0be, 0xf1e8d9, 0xe5d6c2, 0xd4c4ab],
+    taupe: [0xcab7a1, 0xb29d87, 0xe8d8c5, 0xbeab96, 0xa6917e],
+    olive: [0xd4d5bf, 0xb5ba9c, 0xe6dfc9, 0xa7ac91, 0x767c61],
+  }));
   const bedBounds = movableBlock(x - 0.96, 4.37, x + 0.96, 6.68);
   const bedObstacles = [bedBounds];
   const glow = material(0xffe4b3, { emissive: 0xffb570, emissiveIntensity: 0.34, roughness: 0.4 });
@@ -1111,6 +1224,7 @@ function makeBath(kit) {
     ['stone', 'Vaňa z minerálneho kompozitu', [stoneBody]],
     ['fluted', 'Vaňa s jemným reliéfom', [flutedBody]],
   ]);
+  const tubHardwareStart = scene.children.length;
   cylinder(brass, tubX + 0.327, 0.091, tubZ + 0.008, 0.031, 0.006);
   const drain = material(0x33302e, { roughness: 0.42, metalness: 0.42 });
   for (let i = 0; i < 6; i++) {
@@ -1126,6 +1240,7 @@ function makeBath(kit) {
   const valve = cylinder(brass, 6.989, 0.361, 2.873, 0.017, 0.116, 0.017);
   valve.rotation.x = Math.PI / 2;
   tube(brass, [[6.992, 0.351, 2.857], [7.021, 0.531, 2.831], [7.037, 0.676, 2.812]], 0.017);
+  const tubHardware = scene.children.slice(tubHardwareStart);
   const tubBlock = kit.movableBlock(5.312, 2.398, 6.832, 3.121);
   kit.describeFurniture('tub', 'Voľne stojaca vaňa', [1.52, 0.72, 0.56], tubBlock, null, tubModels);
 
@@ -1163,14 +1278,33 @@ function makeBath(kit) {
     ['walnut', 'Orech a brúsená mosadz', [walnutVanity]],
     ['stone', 'Kamenná konzola s policou', [stoneVanity]],
   ]);
+  kit.detailMaterial('bathVanity', [oakVanity, walnutVanity, stoneVanity],
+    [cabinetOak, vanityBody, mineral], kit.caseFinishes());
   const slab = box(materials.marble, 4.860, 0.856, vanityZ, 0.456, 0.112, span + 0.036, 0.014);
-  bathSwap?.(slab, materials.navyMarble, materials.marble, materials.sandMarble ?? materials.limestone);
+  const sandStone = materials.sandMarble ?? materials.limestone;
+  bathSwap?.(slab, materials.navyMarble, materials.marble, sandStone);
+  const counterFinishes = {
+    sand: sandStone.clone(), wine: materials.marble.clone(),
+    navy: (materials.navyMarble ?? materials.marble).clone(),
+  };
+  let counterBaseline = slab.material;
+  let counterOverride = null;
+  kit.detail('bathMarble', selected => {
+    // The room-wide tile finish also supplies the unconfigured worktop.
+    if (slab.material !== counterOverride) counterBaseline = slab.material;
+    counterOverride = Object.hasOwn(counterFinishes, selected) ? counterFinishes[selected] : null;
+    const finish = counterOverride ?? counterBaseline;
+    if (slab.material === finish) return false;
+    slab.material = finish;
+    return true;
+  });
   const sinkBody = [
     [0.152, 0.003, 0.243], [0.170, 0.033, 0.270], [0.177, 0.085, 0.294],
     [0.168, 0.099, 0.281], [0.148, 0.089, 0.261], [0.127, 0.054, 0.228],
     [0.101, 0.023, 0.179], [0.001, 0.017, 0.001],
   ];
   mesh(loftGeometry(THREE, sinkBody, 0.51, 56), ceramic, 4.864, 0.905, vanityZ);
+  const sinkHardwareStart = scene.children.length;
   cylinder(brass, 4.868, 0.926, vanityZ, 0.018, 0.004);
   const vanityBlock = kit.movableBlock(4.617, vanityZ - 0.475, 5.086, vanityZ + 0.475);
   kit.describeFurniture('bath-vanity', 'Závesná skrinka s umývadlom', [0.95, 0.47, 1.01], vanityBlock, null, vanityModels);
@@ -1179,6 +1313,8 @@ function makeBath(kit) {
   cylinder(brass, 4.634, 1.139, vanityZ, 0.040, 0.021).rotation.z = Math.PI / 2;
   cylinder(brass, 4.633, 1.143, vanityZ + 0.134, 0.033, 0.034).rotation.z = Math.PI / 2;
   box(brass, 4.651, 1.159, vanityZ + 0.134, 0.020, 0.044, 0.014, 0.004);
+  const sinkHardware = scene.children.slice(sinkHardwareStart);
+  kit.detailMaterial('bathFaucet', [...tubHardware, ...sinkHardware], [brass], kit.metalFinishes());
   dispenser(kit, 4.888, 0.914, vanityZ + 0.365, darkGlass, brass, 0.034, 0.129);
   vase(kit, 4.895, 0.917, vanityZ - 0.376, 0.041, 0.108, smallStone, smokedGreen);
   mirror(kit, 4.650, 1.685, vanityZ, 0.679, 0.921, Math.PI / 2, 'bathroom');
@@ -1225,6 +1361,7 @@ function makeBath(kit) {
 function makeWC(kit) {
   const { THREE, scene, materials, material, mesh, box, cylinder, sphere, tube, light,
     hideInOverview, designFinish, movableBlock, describeFurniture, modelSet, collect } = kit;
+  const roomStart = scene.children.length;
   const brass = materials.brass;
   const ceramic = materials.ceramic;
   const lacquer = designFinish(material(0xb9ae9b, { roughness: 0.53, normalMap: materials.plaster.normalMap }), {
@@ -1285,6 +1422,7 @@ function makeWC(kit) {
     ['stone', 'Závesná kamenná polica', [stoneBase]],
     ['lacquer', 'Hladká lakovaná skrinka', [paintBase]],
   ]);
+  kit.detailMaterial('wcVanity', [oakBase, stoneBase, paintBase], [warmOak, stone, lacquer], kit.caseFinishes());
   const miniSink = [
     [0.144, 0, 0.098], [0.167, 0.039, 0.121], [0.171, 0.073, 0.125], [0.153, 0.078, 0.105],
     [0.127, 0.069, 0.083], [0.108, 0.036, 0.068], [0.001, 0.029, 0.001],
@@ -1304,6 +1442,7 @@ function makeWC(kit) {
   const fixture = material(0xf8e2bd, { emissive: 0xe9b992, emissiveIntensity: 0.62, roughness: 0.57 });
   hideInOverview(cylinder(brass, 6.699, 2.630, 0.536, 0.095, 0.041, 0.095, 24));
   hideInOverview(sphere(fixture, 6.699, 2.591, 0.536, 0.079, 0.044, 0.079));
+  kit.detailMaterial('wcMetal', scene.children.slice(roomStart), [brass], kit.metalFinishes());
   light(6.699, 2.54, 0.536, 15, 0xffcf9e, 2.8, 'wc-ceiling', 'Strop samostatného WC');
 }
 
@@ -1590,6 +1729,8 @@ function makeHall(kit) {
       leg.rotation.z = sign * 0.04;
     }
   }
+  const removableSeat = box(boucle, x, 0.473, z + 0.006, 0.839, 0.052, 0.285, 0.024);
+  removableSeat.visible = false;
   const open = collect(openStart);
 
   const finsStart = scene.children.length;
@@ -1609,7 +1750,23 @@ function makeHall(kit) {
   mirror(kit, 5.473, 1.407, 3.424, 0.586, 1.034, 0, 'hall');
 
   const hookX = 5.018;
-  box(walnut, hookX, 1.767, 3.425, 0.197, 0.122, 0.043, 0.010);
+  const hookBase = box(walnut, hookX, 1.767, 3.425, 0.197, 0.122, 0.043, 0.010);
+  const caseFinishes = kit.caseFinishes();
+  kit.detailMaterial('hallCasework', [soft, open, fluted, hookBase], [oak, walnut], {
+    oak: caseFinishes.oak,
+    walnut: caseFinishes.walnut,
+    sand: material(0xb6a58e, { roughness: 0.68, normalMap: materials.plaster.normalMap })
+  });
+  const upholstery = kit.textileFinishes([boucle], {
+    ivory: [0xdccfbc], taupe: [0xad9884], olive: [0x81866e],
+  });
+  kit.detailMaterial('hallBench', [soft, open, fluted], [boucle], upholstery);
+  kit.detail('hallBench', value => {
+    const visible = Object.hasOwn(upholstery, value);
+    if (removableSeat.visible === visible) return false;
+    removableSeat.visible = visible;
+    return true;
+  });
   for (const x of [hookX - 0.052, hookX + 0.051]) {
     cylinder(brass, x, 1.772, 3.468, 0.014, 0.088, 0.014, 16).rotation.x = Math.PI / 2;
     sphere(brass, x, 1.771, 3.506, 0.025, 0.022, 0.023);

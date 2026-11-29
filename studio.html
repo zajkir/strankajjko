@@ -58,11 +58,11 @@
         <span class="brand-copy"><strong>BYT 06</strong><span>Interiérový koncept</span></span>
       </div>
       <div class="header-actions">
-        <a class="button help-button" data-fast-entry href="./index.html"><svg aria-hidden="true"><use href="#i-gallery"/></svg><span>Rýchla fotoprehliadka</span></a>
+        <a class="button help-button" data-fast-entry href="./index.html" aria-label="Rýchla fotoprehliadka"><svg aria-hidden="true"><use href="#i-gallery"/></svg><span class="fast-entry-label">Rýchla fotoprehliadka</span><span class="fast-entry-short" aria-hidden="true">Fotky</span></a>
         <a class="button help-button download-button" id="download-offline" href="./download/Byt-06.html" download title="Stiahnuť prehliadku" aria-label="Stiahnuť prehliadku">
           <svg><use href="#i-download"/></svg><span>Stiahnuť</span>
         </a>
-        <button class="button help-button" id="help-toggle" type="button" aria-haspopup="dialog">
+        <button class="button help-button" id="help-toggle" type="button" aria-haspopup="dialog" aria-label="Ovládanie">
           <svg><use href="#i-help"/></svg><span>Ovládanie</span>
         </button>
       </div>
@@ -218,7 +218,7 @@
 
       <aside class="inspector" aria-label="Nastavenia interiéru">
         <section class="design-section" aria-labelledby="design-heading">
-          <div class="section-heading"><h2 id="design-heading">Návrhy interiéru</h2><button class="button tool-button" id="furniture-shortcut" type="button"><svg><use href="#i-sofa"/></svg>Nábytok</button></div>
+          <h2 id="design-heading">Návrhy interiéru</h2>
           <div class="design-buttons" role="group" aria-labelledby="design-heading">
             <button class="design-button design-quiet is-active" data-design="quiet" type="button" aria-pressed="true">
               <span class="design-preview" aria-hidden="true"></span>
@@ -235,6 +235,10 @@
               <span class="design-copy"><strong>Olivový pokoj</strong><small>Prírodný dub, olivové a modré tóny</small></span>
               <svg class="design-check" aria-hidden="true"><use href="#i-check"/></svg>
             </button>
+          </div>
+          <div class="studio-shortcuts">
+            <button class="button tool-button detail-shortcut" id="detail-shortcut" type="button" aria-controls="detail-tools"><svg aria-hidden="true"><use href="#i-settings"/></svg>Detailné úpravy</button>
+            <button class="button tool-button" id="furniture-shortcut" type="button" aria-controls="scene-tools"><svg aria-hidden="true"><use href="#i-sofa"/></svg>Nábytok</button>
           </div>
         </section>
         <section class="materials-section">
@@ -268,6 +272,23 @@
             </div>
           </div>
         </section>
+        <details id="detail-tools" class="tool-drawer detail-drawer">
+          <summary><svg aria-hidden="true"><use href="#i-settings"/></svg><span>Detailné úpravy miestnosti</span><svg class="drawer-chevron" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+          <div class="tool-content detail-content">
+            <div class="detail-toolbar">
+              <label class="tool-field" for="detail-zone"><span>Miestnosť</span><select id="detail-zone"></select></label>
+              <button class="button tool-button detail-view" id="detail-view" type="button" aria-controls="viewport"><svg aria-hidden="true"><use href="#i-location"/></svg>Priblížiť v 3D</button>
+            </div>
+            <div class="detail-match">
+              <div class="detail-match-copy">
+                <h3>Východiskový návrh</h3>
+                <p class="field-status detail-status" id="detail-status" role="status"></p>
+              </div>
+              <button class="button tool-button" id="detail-reset" type="button"><svg aria-hidden="true"><use href="#i-reset"/></svg>Obnoviť podľa návrhu</button>
+            </div>
+            <div id="detail-fields" class="detail-fields"></div>
+          </div>
+        </details>
         <section class="advanced-section" aria-labelledby="tools-heading">
           <h2 id="tools-heading">Nástroje</h2>
           <div class="studio-tools">
@@ -367,6 +388,7 @@
         <div><dt>2D pôdorys</dt><dd>Pozri si dispozíciu bytu č. 6, výmeru miestností a balkón. V pôdoryse sa dá merať pomocou pravítka.</dd></div>
         <div><dt>Porovnanie a fotogaléria</dt><dd>Porovnaj návrhy z rovnakej pozície. Z obrázkov v galérii môžeš prejsť do miestnosti v 3D.</dd></div>
         <div><dt>Meranie</dt><dd>Zapni ikonu pravítka a vyznač dva body v 2D pôdoryse alebo v 3D pohľade.</dd></div>
+        <div><dt>Detailné úpravy</dt><dd>Vyber miestnosť a dolaď jej povrchy alebo vybavenie. Obnovením sa jej detaily vrátia k vybranému návrhu.</dd></div>
         <div><dt>Úpravy a export</dt><dd>Pod nástrojmi nájdeš polohy nábytku, svetlá, uložené kombinácie a export PNG alebo PDF.</dd></div>
       </dl>
     </div>

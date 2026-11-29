@@ -9,6 +9,7 @@ export function buildArchitecture(ctx) {
   const ceilings = new THREE.Group();
   const terrace = new THREE.Group();
   const floorMeshes = [];
+  const balconyDecks = [];
   scene.add(walls, cutaway, ceilings, terrace);
   cutaway.visible = false;
 
@@ -16,17 +17,77 @@ export function buildArchitecture(ctx) {
     new THREE.MeshStandardMaterial({ color, roughness, metalness });
   const wallFinish = materials.plaster.clone();
   const trim = mat('#ded8ca');
+  const jambFinish = trim.clone();
   const ceilingFinish = mat('#e7e1d4');
   const wallCap = mat('#b7ad99');
   const slab = mat('#474138');
   const frame = mat('#eae1ce', 0.38);
   const deepFrame = mat('#91877b', 0.54);
+  const fixtureFrame = frame.clone();
   const enamel = mat('#dedbd1', 0.37);
   const radiatorGroove = mat('#c4bfb4', 0.55);
   const threshold = mat('#84735b', 0.52);
   const railingFinish = mat('#393c36', 0.55, 0.55);
+  const bistroBase = railingFinish.clone();
   const terraceCap = mat('#a49d8f', 0.82);
   const balconyTrim = mat('#d4c9b3', 0.51);
+  const originalDeck = materials.balconyStone ?? materials.limestone ?? trim;
+  const deckingWood = (materials.floorLight ?? materials.oakVeneer ?? originalDeck).clone();
+  const deckingSlate = originalDeck.clone();
+  const baseWallNormal = wallFinish.normalScale.clone();
+  const baseWallRoughness = wallFinish.roughness;
+
+  function tintFromSample(finish, color, albedo) {
+    const target = new THREE.Color(color);
+    const reference = new THREE.Color(albedo);
+    finish.color.setRGB(target.r / reference.r, target.g / reference.g, target.b / reference.b);
+  }
+  tintFromSample(deckingWood, '#ae8260', '#b3aea4');
+  deckingWood.roughness = 0.92;
+  deckingWood.normalScale.set(0.41, 0.41);
+  deckingWood.envMapIntensity = 0.38;
+  if (deckingWood.isMeshPhysicalMaterial) deckingWood.clearcoat = 0.04;
+  tintFromSample(deckingSlate, '#777c7d', '#a89e8d');
+  deckingSlate.roughness = 0.83;
+  deckingSlate.normalScale.multiplyScalar(1.12);
+
+  const designFinishes = {
+    quiet: ['#ffffff', '#ded8ca', '#e7e1d4'],
+    atelier: ['#e7d9c9', '#cbbca9', '#e3d6c7'],
+    botanical: ['#e3e8db', '#d8ddcf', '#e6e8dd'],
+  };
+  const wallStyles = {
+    ivory: { tint: '#faf7ed', normal: 0.82, roughness: 0.99 },
+    greige: { tint: '#ded2c3', normal: 1.14, roughness: 0.97 },
+    warm: { tint: '#f2dfc7', normal: 1.29, roughness: 0.96 },
+  };
+  const trimStyles = {
+    ivory: { frame: '#eae1ce', recess: '#91877b', jamb: '#ded8ca', roughness: 0.38 },
+    taupe: { frame: '#a59480', recess: '#766557', jamb: '#aa9a85', roughness: 0.49 },
+    charcoal: { frame: '#484540', recess: '#322e2b', jamb: '#585049', roughness: 0.56 },
+  };
+  const railStyles = {
+    graphite: { color: '#393c36', roughness: 0.55, metalness: 0.55 },
+    bronze: { color: '#71604b', roughness: 0.42, metalness: 0.72 },
+    black: { color: '#282c2c', roughness: 0.63, metalness: 0.33 },
+  };
+  let designFinish = designFinishes.quiet;
+  let details = {};
+
+  function applyWallAndTrim() {
+    const plaster = Object.hasOwn(wallStyles, details.wallPlaster) ? wallStyles[details.wallPlaster] : null;
+    wallFinish.color.set(plaster?.tint ?? designFinish[0]);
+    wallFinish.roughness = plaster?.roughness ?? baseWallRoughness;
+    wallFinish.normalScale.copy(baseWallNormal).multiplyScalar(plaster?.normal ?? 1);
+
+    const activeTrim = Object.hasOwn(trimStyles, details.architecturalTrim) ? trimStyles[details.architecturalTrim] : null;
+    const windowTrim = activeTrim ?? trimStyles.ivory;
+    frame.color.set(windowTrim.frame);
+    frame.roughness = windowTrim.roughness;
+    deepFrame.color.set(windowTrim.recess);
+    jambFinish.color.set(activeTrim?.jamb ?? designFinish[1]);
+    jambFinish.roughness = activeTrim?.roughness ?? 0.67;
+  }
   const glass = new THREE.MeshPhysicalMaterial({
     color: '#c4d7e1', transparent: true, opacity: 0.13, roughness: 0.07,
     metalness: 0.40, clearcoat: 0.8, clearcoatRoughness: 0.08, envMapIntensity: 1.2, depthWrite: false, side: THREE.DoubleSide,
@@ -56,20 +117,23 @@ export function buildArchitecture(ctx) {
     return item;
   }
 
-  function deck(rect, material, y, repeat) {
+  function deck(rect, material, y, repeat, customizable = false) {
     const [x0, z0, x1, z1] = rect;
     const mesh = new THREE.PlaneGeometry(x1 - x0, z1 - z0);
     mesh.rotateX(-Math.PI / 2);
     const uv = mesh.attributes.uv;
+    const timberUv = customizable ? uv.clone() : null;
     for (let i = 0; i < uv.count; i++) {
       const x = x0 + uv.getX(i) * (x1 - x0);
       const z = z0 + (1 - uv.getY(i)) * (z1 - z0);
       uv.setXY(i, x / repeat, z / repeat);
+      if (timberUv) timberUv.setXY(i, z / 0.60, x / 2.9);
     }
     const surface = new THREE.Mesh(mesh, material);
     surface.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
     surface.receiveShadow = true;
     scene.add(surface);
+    if (timberUv) balconyDecks.push({ surface, tileUv: uv, timberUv });
     return surface;
   }
 
@@ -82,8 +146,8 @@ export function buildArchitecture(ctx) {
     box(scene, outdoors ? terraceCap : slab, x, floorLevel - 0.103, z, x1 - x0, 0.20, z1 - z0, false);
     if (!outdoors) box(ceilings, ceilingFinish, x, height + 0.055, z, x1 - x0, 0.11, z1 - z0, false);
     const wet = zone === 'bathroom' || zone === 'wc';
-    const finish = outdoors ? (bridge ? threshold : materials.balconyStone ?? materials.limestone ?? trim) : wet ? materials.marble : materials.floorLight;
-    const surface = deck(rect, finish, floorLevel, outdoors ? 0.60 : wet ? 1.58 : 1.4);
+    const finish = outdoors ? (bridge ? threshold : originalDeck) : wet ? materials.marble : materials.floorLight;
+    const surface = deck(rect, finish, floorLevel, outdoors ? 0.60 : wet ? 1.58 : 1.4, outdoors && !bridge);
     if (wet) bathSwap(surface, materials.navyMarble ?? finish, finish, materials.sandMarble ?? finish, zone);
     else if (!outdoors) floorMeshes.push({ surface, zone });
   }
@@ -152,7 +216,7 @@ export function buildArchitecture(ctx) {
       details.setMatrixAt(i, pose.matrix);
     }
     walls.add(details);
-    box(walls, frame, center + width / 2 + 0.039, 0.57, front - intoRoom * 0.039, 0.084, 0.05, 0.050, false);
+    box(walls, fixtureFrame, center + width / 2 + 0.039, 0.57, front - intoRoom * 0.039, 0.084, 0.05, 0.050, false);
     block(center - width / 2, Math.min(front, face) - 0.008, center + width / 2, Math.max(front, face) + 0.008);
   }
 
@@ -217,7 +281,7 @@ export function buildArchitecture(ctx) {
     const glazed = kind === 'balcony';
     const top = glazed ? 2.26 : 2.17;
     line(walls, axis, fixed, start, end, top, height, thickness, wallFinish);
-    const jamb = glazed ? frame : trim;
+    const jamb = glazed ? frame : jambFinish;
     for (const side of [start, end - 0.033]) {
       line(walls, axis, fixed, side, side + 0.033, 0, top + 0.026, thickness + 0.045, jamb, false);
     }
@@ -299,7 +363,7 @@ export function buildArchitecture(ctx) {
   terrace.add(pickets);
 
   function roundTerracePiece(x, z, radius, top, name) {
-    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.08, top, 14), railingFinish);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.020, 0.08, top, 14), bistroBase);
     base.position.set(x, balconyLevel + top / 2, z);
     const surface = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 0.027, 28), balconyTrim);
     surface.position.set(x, balconyLevel + top + 0.013, z);
@@ -314,7 +378,7 @@ export function buildArchitecture(ctx) {
   ];
 
   for (const [x, z] of [[0.58, 3.81], [3.55, 1.04], [5.10, 0.59], [6.68, 0.72], [5.59, 2.33], [5.18, 4.17], [9.21, -2.67]]) {
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.026, 20), frame);
+    const ring = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.068, 0.026, 20), fixtureFrame);
     ring.position.set(x, height - 0.008, z);
     const lens = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.017, 16), mat('#fff0c6'));
     lens.position.y = -0.014;
@@ -339,11 +403,33 @@ export function buildArchitecture(ctx) {
       for (const {surface, zone} of floorMeshes) if (!onlyZone || zone === onlyZone) surface.material = finish;
     },
     setDesign(choice) {
-      const finish = { quiet: ['#ffffff', '#ded8ca', '#e7e1d4'], atelier: ['#e7d9c9', '#cbbca9', '#e3d6c7'], botanical: ['#e3e8db', '#d8ddcf', '#e6e8dd'] }[choice];
-      if (!finish) return;
-      wallFinish.color.set(finish[0]);
-      trim.color.set(finish[1]);
-      ceilingFinish.color.set(finish[2]);
+      if (!Object.hasOwn(designFinishes, choice)) return;
+      designFinish = designFinishes[choice];
+      trim.color.set(designFinish[1]);
+      ceilingFinish.color.set(designFinish[2]);
+      applyWallAndTrim();
+    },
+    applyDetails(values) {
+      details = {
+        wallPlaster: values?.wallPlaster,
+        architecturalTrim: values?.architecturalTrim,
+        balconyDeck: values?.balconyDeck,
+        balconyRail: values?.balconyRail,
+      };
+      applyWallAndTrim();
+
+      const wood = details.balconyDeck === 'teak';
+      const deckFinish = wood ? deckingWood : details.balconyDeck === 'slate' ? deckingSlate : originalDeck;
+      for (const { surface, tileUv, timberUv } of balconyDecks) {
+        if (surface.material === deckFinish) continue;
+        surface.material = deckFinish;
+        surface.geometry.setAttribute('uv', wood ? timberUv : tileUv);
+      }
+
+      const rail = Object.hasOwn(railStyles, details.balconyRail) ? railStyles[details.balconyRail] : railStyles.graphite;
+      railingFinish.color.set(rail.color);
+      railingFinish.roughness = rail.roughness;
+      railingFinish.metalness = rail.metalness;
     },
   };
 }

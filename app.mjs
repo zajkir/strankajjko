@@ -3,6 +3,7 @@ import { designs, zones, loadStudio, storeStudio, normalizeStudio } from './stud
 import { createStudioTools, planForExport } from './studio-tools.mjs';
 import { createMeasurement } from './measurement.mjs';
 import { createFrameBudget, deviceProfile, displayPlan, sampleFrameBudget } from './display-quality.mjs';
+import { createDetailEditor } from './detail-editor.mjs';
 
 const byId = id => document.getElementById(id);
 const viewport = byId('viewport') ?? byId('stage');
@@ -19,6 +20,8 @@ initialize().catch(error => {
   console.error(error);
   if (loading) loading.hidden = true;
   if (errorState) errorState.hidden = false;
+  byId('detail-shortcut')?.setAttribute('disabled', '');
+  if (byId('detail-tools')) byId('detail-tools').hidden = true;
   function showFallback(mode) {
     document.body.dataset.mode = mode;
     viewport.dataset.mode = mode;
@@ -355,6 +358,15 @@ async function initialize() {
       const finish = theme ? designs[theme].bath : prefs.bath;
       surface.mesh.material = surface[finish] ?? surface.wine;
     }
+    applyDetails(prefs);
+  }
+
+  function applyDetails(prefs) {
+    const values = prefs.details;
+    architecture.applyDetails?.(values);
+    living.applyDetails?.(values, roomProfile(prefs, 'kitchen'));
+    living.applyLoungeDetails?.(values);
+    rooms.applyDetails?.(values);
     rooms.refreshReflections?.();
     invalidateFrame();
   }
@@ -385,6 +397,7 @@ async function initialize() {
     select('bath', settings.overrides.bathroom ? designs[settings.overrides.bathroom].bath : settings.bath);
     select('light', settings.light);
     studio?.sync();
+    detailEditor?.sync();
     void refreshBudget();
   }
 
@@ -487,6 +500,15 @@ async function initialize() {
     pitch = view.pitch;
     if (fade && !reducedMotion.matches) renderer.domElement.animate?.([{ opacity: 0.2 }, { opacity: 1 }], { duration: 250, easing: 'ease-out' });
     updateCamera();
+  }
+
+  function previewDetail(zone, { walkOnly = false, scroll = false } = {}) {
+    if (walkOnly && mode !== 'walk') return;
+    stopTour();
+    const active = roomAt(playerX, playerZ);
+    const target = zone === 'surfaces' ? (mode === 'walk' && active !== 'balcony' ? active : 'living') : zone;
+    jump(target, false);
+    if (scroll) viewport.scrollIntoView?.({ block: 'nearest', behavior: reducedMotion.matches ? 'instant' : 'smooth' });
   }
 
   function updateRoom() {
@@ -916,7 +938,7 @@ async function initialize() {
     const piece = currentFurniture().find(item => item.id === id);
     if (!piece?.models?.some(option => option.id === model) || !setSceneFurnitureModel(piece, model)) return false;
     settings.furnitureModels[id] = model;
-    rooms.refreshReflections?.();
+    applyDetails(settings);
     renderer.shadowMap.needsUpdate = true;
     keepPlayerClear();
     invalidateFrame();
@@ -995,7 +1017,10 @@ async function initialize() {
 
   function presetFor(prefs, id) {
     const design = designs[id] ? id : 'quiet';
-    return normalizeStudio({ ...prefs, design, floor: designs[design].floor, bath: designs[design].bath, overrides: {}, furniture: {}, furnitureModels: {} });
+    return normalizeStudio({
+      ...prefs, design, floor: designs[design].floor, bath: designs[design].bath,
+      overrides: {}, furniture: {}, furnitureModels: {}, details: {},
+    });
   }
 
   function renderComparison(left, right, width = 1050, height = 680) {
@@ -1173,6 +1198,18 @@ async function initialize() {
       }
       remembers();
     },
+  });
+  const detailEditor = createDetailEditor({
+    getValues: () => settings.details,
+    getDesignLabel: zone => designs[roomProfile(settings, zone)].name,
+    currentZone: () => mode === 'walk' ? roomAt(playerX, playerZ) : null,
+    apply(next, zone) {
+      if (mode !== 'overview' && (mode !== 'walk' || (zone !== 'surfaces' && zone !== roomAt(playerX, playerZ)))) previewDetail(zone);
+      settings.details = next;
+      applyDetails(settings);
+      return remembers();
+    },
+    preview: previewDetail,
   });
 
   const fullScreen = byId('fullscreen');

@@ -1,3 +1,5 @@
+import { normalizeDetails } from './detail-options.mjs';
+
 export const designs = {
   quiet: { name: 'Tichý dub', floor: 'light', bath: 'sand' },
   atelier: { name: 'Mestský ateliér', floor: 'smoked', bath: 'wine' },
@@ -33,7 +35,7 @@ export function normalizeStudio(value) {
     if (/^[a-z][a-z0-9-]{1,27}$/.test(id) && typeof model === 'string' && /^[a-z0-9-]{1,24}$/.test(model)) furnitureModels[id] = model;
   }
   return {
-    design, overrides, fixtureOff, furniture, furnitureModels,
+    design, overrides, fixtureOff, furniture, furnitureModels, details: normalizeDetails(value?.details),
     floor: enumValue(value?.floor, floorNames, designs[design].floor),
     bath: enumValue(value?.bath, bathNames, designs[design].bath),
     light: enumValue(value?.light, lightNames, 'day'),
