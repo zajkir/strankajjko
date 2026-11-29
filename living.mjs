@@ -1425,7 +1425,7 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   }
 
   const fronts = {
-    oak: { source: paleWood, color: 0xfff3dc, roughness: 0.67 },
+    oak: { source: paleWood, color: 0xdcc4a9, roughness: 0.73 },
     walnut: { source: materials.walnut, color: 0xf4e3ca, roughness: 0.57 },
     ivory: { color: 0xe7ddca, roughness: 0.61 },
     sage: { color: 0x899278, roughness: 0.74 },
@@ -1472,7 +1472,9 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
     const fast = [];
     if (changed('front')) {
       const front = fronts[selected.front]
-        ?? { source: finishFrom[variant.cabinet], color: variant.cabinet === 'paint' ? 0x8b9276 : 0xffffff };
+        ?? { source: finishFrom[variant.cabinet],
+          color: variant.cabinet === 'paint' ? 0x8b9276 :
+            variant.cabinet === 'oak' ? 0xe8d4bb : 0xffffff };
       applyFinish(cabinetFront, front.source, front.color);
       if (front.roughness !== undefined) cabinetFront.roughness = front.roughness;
       fast.push(cabinetFront);
