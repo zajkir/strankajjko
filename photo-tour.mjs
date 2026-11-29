@@ -80,7 +80,7 @@ if (root && opener) {
       button.classList.toggle('is-current', chosen);
       button.setAttribute('aria-pressed', String(chosen));
     });
-    buttons[selected]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: lowMotion.matches ? 'instant' : 'smooth' });
+    buttons[selected]?.scrollIntoView?.({ block: 'nearest', inline: 'nearest', behavior: lowMotion.matches ? 'auto' : 'smooth' });
     const src = await preload(scene);
     if (generation !== sequence || !active) return;
     image.src = src;
@@ -130,7 +130,7 @@ if (root && opener) {
   }
 
   opener.addEventListener('click', () => active ? close() : open(scenes[selected].id));
-  byId('photoreal-close')?.addEventListener('click', close);
+  byId('photoreal-close')?.addEventListener('click', () => close());
   go3d?.addEventListener('click', switchTo3d);
   byId('photoreal-prev')?.addEventListener('click', () => setScene(selected - 1));
   byId('photoreal-next')?.addEventListener('click', () => setScene(selected + 1));
@@ -150,7 +150,7 @@ if (root && opener) {
       if (match !== undefined) void setScene(match);
     });
   }
-  for (const control of document.querySelectorAll('[data-mode]')) {
+  for (const control of document.querySelectorAll('.view-toggle button[data-mode]')) {
     control.addEventListener('click', () => { if (active) close(); });
   }
   // Capture movement keys while photos are open instead of moving the hidden WebGL camera.
