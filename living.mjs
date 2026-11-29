@@ -59,10 +59,26 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   const screen = standard(0x282b29, 0.26, { metalness: 0.36 });
   const frame = standard(0x3a2d24, 0.38);
   const kitchenFrame = frame.clone();
-  const cream = standard(0xe0d3bc, 0.94);
-  const rust = standard(0x945649, 0.8);
-  const olive = standard(0x687151, 0.84);
-  const oat = standard(0xb6a188, 0.8);
+  // Use the real linen albedo + normal + roughness maps for every throw
+  // pillow. The old plain diffuse colors read as plastic when the camera
+  // approaches the sofa, even with a high render resolution.
+  const pillowWeave = {
+    map: materials.fabric.map,
+    normalMap: materials.fabric.normalMap,
+    normalScale: new THREE.Vector2(0.34, 0.34),
+    roughnessMap: materials.fabric.roughnessMap,
+    sheen: 0.71,
+    sheenRoughness: 0.83,
+    metalness: 0,
+    envMapIntensity: 0.32,
+  };
+  const pillowFinish = color => new THREE.MeshPhysicalMaterial({
+    ...pillowWeave, color, roughness: 0.99,
+  });
+  const cream = pillowFinish(0xe0d3bc);
+  const rust = standard(0x945649, 0.8); // Ceramic cups should not use textile maps.
+  const olive = pillowFinish(0x687151);
+  const oat = pillowFinish(0xb6a188);
   // Dining upholstery uses the *same woven PBR maps* as the sofa rather than
   // a flat diffuse material. This makes fibres visible under close-up lighting.
   const diningSeat = materials.fabric.clone();
