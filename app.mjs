@@ -1,10 +1,10 @@
-import { balconyLevel, ceilingHeight, partitions, planCenter, renderPlan, roomDetails, sourceDimensions, withinPlan, zoneAt } from './plan.mjs';
-import { designs, zones, loadStudio, storeStudio, normalizeStudio } from './studio.mjs';
+import { balconyLevel, ceilingHeight, partitions, planCenter, renderPlan, roomDetails, sourceDimensions, withinPlan, zoneAt } from './plan.mjs?rev=20261129-layout2';
+import { designs, zones, loadStudio, storeStudio, normalizeStudio } from './studio.mjs?rev=20261129-layout2';
 import { createStudioTools, planForExport } from './studio-tools.mjs';
 import { createMeasurement } from './measurement.mjs';
 import { createFrameBudget, deviceProfile, displayPlan, sampleFrameBudget } from './display-quality.mjs';
 import { createDetailEditor } from './detail-editor.mjs';
-import { featureViews } from './feature-views.mjs?rev=wc-chair-fix-20261129';
+import { featureViews } from './feature-views.mjs?rev=20261129-layout2';
 
 const byId = id => document.getElementById(id);
 const viewport = byId('viewport') ?? byId('stage');
@@ -78,9 +78,9 @@ async function initialize() {
     { furnishLiving }, { furnishRooms }, { buildExterior }, { prepareRenderPipeline, prepareMotionMaterials, makeEnvironment }] = await Promise.all([
     import('./vendor/three.module.min.js'),
     import('./materials.mjs'),
-    import('./architecture.mjs'),
-    import('./living.mjs?rev=9f4f99e'),
-    import('./rooms.mjs?rev=wc-chair-fix-20261129'),
+    import('./architecture.mjs?rev=20261129-layout2'),
+    import('./living.mjs?rev=20261129-layout2'),
+    import('./rooms.mjs?rev=20261129-layout2'),
     import('./exterior.mjs'),
     import('./rendering.mjs'),
   ]);
