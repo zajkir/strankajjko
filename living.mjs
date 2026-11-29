@@ -99,6 +99,38 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   const porcelain = standard(0xede7d7, 0.27);
   const fabric = materials.fabric.clone();
 
+  // Grounding decals simulate the soft ambient shadow beneath large objects.
+  // A single 128px procedural alpha map is reused by every sofa/seat, so the
+  // effect stays inexpensive, mobile friendly, and independent of shadow FPS.
+  const contactCanvas = document.createElement('canvas');
+  contactCanvas.width = contactCanvas.height = 128;
+  const contactContext = contactCanvas.getContext('2d');
+  const contactGlow = contactContext.createRadialGradient(64, 64, 1, 64, 64, 64);
+  contactGlow.addColorStop(0, 'rgba(26,19,14,0.48)');
+  contactGlow.addColorStop(0.42, 'rgba(29,20,14,0.31)');
+  contactGlow.addColorStop(0.74, 'rgba(36,27,20,0.12)');
+  contactGlow.addColorStop(1, 'rgba(36,27,20,0)');
+  contactContext.fillStyle = contactGlow;
+  contactContext.fillRect(0, 0, 128, 128);
+  const contactTexture = new THREE.CanvasTexture(contactCanvas);
+  const contactMaterial = new THREE.MeshBasicMaterial({
+    map: contactTexture, transparent: true, depthWrite: false,
+    polygonOffset: true, polygonOffsetFactor: -1, color: 0xffffff,
+    toneMapped: false, side: THREE.DoubleSide,
+  });
+  function groundContact(parent, x, z, width, depth, intensity = 1) {
+    const material = intensity === 1 ? contactMaterial : contactMaterial.clone();
+    if (intensity !== 1) material.opacity = intensity;
+    const plane = new THREE.PlaneGeometry(width, depth);
+    plane.rotateX(-Math.PI / 2);
+    const shadow = new THREE.Mesh(plane, material);
+    shadow.position.set(x, 0.0045, z);
+    shadow.castShadow = shadow.receiveShadow = false;
+    shadow.renderOrder = 1;
+    parent.add(shadow);
+    return shadow;
+  }
+
   function put(geometry, material, x, y, z, host = defaultHost, shadows = true, leanGeometry) {
     const mesh = new THREE.Mesh(geometry, material);
     if (leanGeometry !== undefined) mesh.userData.leanGeometry = leanGeometry;
@@ -702,6 +734,7 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
     chair.position.set(x, 0, z);
     chair.rotation.y = angle;
     diningSet.add(chair);
+    groundContact(chair, 0, 0, 0.64, 0.61, 0.87);
     // Under-seat timber shell and removable, sculpted upholstered seat.
     horizontalShape(0.464, 0.423, 0.044, diningWood, 0, 0.422, -0.006, chair, 0.083);
     softCushion([0.445, 0.094, 0.411], 0.046, diningSeat, 0, 0.477, -0.006,
@@ -873,7 +906,10 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   fabric.roughness = 0.99;
   const sofaBase = fabric.clone();
   sofaBase.sheen = 0.79;
-  const piping = standard(0xcfc4b2, 0.87, { map: weaveTexture });
+  const piping = standard(0x9e8e7d, 0.96, {
+    map: weaveTexture, normalMap: materials.fabric.normalMap,
+    normalScale: new THREE.Vector2(0.10, 0.10),
+  });
   const throwMat = standard(0x77785f, 0.99, { map: weaveTexture, side: THREE.DoubleSide });
 
   // Broad radii, depressed seat centres and gently uneven edges soften the upholstered forms.
@@ -958,6 +994,7 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
     const depth = ordinary ? 1.035 : 1.11;
     const midZ = ordinary ? 4.985 : 5.00;
     const baseX = ordinary ? 0.64 : 0.702;
+    groundContact(group, baseX, midZ, depth + 0.58, length + 0.41, 0.92);
     softCushion([depth, 0.27, length], 0.103, sofaBase, baseX, 0.221, midZ, group, 0, 0.4);
     if (chaise) softCushion([1.178, 0.255, 0.757], 0.102, sofaBase, 0.778, 0.221, 5.72, group, 0, 1.6);
     const backLength = ordinary ? 2.31 : 1.52;
@@ -1018,6 +1055,7 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   }
   for (const [model, group] of Object.entries(sofaChoices)) buildSofa(model, group);
 
+  groundContact(coffeeModel, 2.04, 4.99, 1.11, 1.26, 0.87);
   const espresso = standard(0x6a4f3b, 0.38);
   const travertine = materials.limestone.clone();
   travertine.roughness = 0.56;
@@ -1237,9 +1275,11 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
       layout: { sofa: 'wall', dining: 'alcove', coffee: 'center' },
       models: { sofa: 'sectional', dining: 'oval', coffee: 'nesting' },
       colors: {
-        fabric: 0xf7eee1, sofaBase: 0xede2d1, piping: 0xddd1bf, cream: 0xf4e7d2,
-        rust: 0xa78a74, olive: 0xa1987c, oat: 0xbca892, rug: 0xd1beab, rugBorder: 0xaf9d87,
-        curtains: 0xe4d5bf, frame: 0x9b7e60, terracotta: 0xc5ad94,
+        // Greige, layered oak and warm stone — rich midtones instead of the
+        // almost-white furniture seen in the old 3D screenshot.
+        fabric: 0xd3c2b1, sofaBase: 0xb9a894, piping: 0x9a8b79, cream: 0xe8d6c1,
+        rust: 0xb27961, olive: 0x808671, oat: 0xb49a7c, rug: 0xbea88c, rugBorder: 0x8f7d69,
+        curtains: 0xcbbaa6, frame: 0x866e57, terracotta: 0xa98773,
         brass: 0xaa9b83, throwMat: 0xaa9b82, shade: 0xe8d6bd,
       },
     },
@@ -1279,7 +1319,7 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   };
 
   const upholsteryOptions = {
-    ivory: { fabric: 0xf7efe3, sofaBase: 0xebe1d2, piping: 0xdcd0be },
+    ivory: { fabric: 0xd9cab9, sofaBase: 0xbfae9c, piping: 0xa79888 },
     taupe: { fabric: 0xb9aa9b, sofaBase: 0xaa9a8a, piping: 0x9c8c7e },
     olive: { fabric: 0x959b83, sofaBase: 0x808972, piping: 0x717d64 },
     charcoal: { fabric: 0x656663, sofaBase: 0x555753, piping: 0x74736d },
