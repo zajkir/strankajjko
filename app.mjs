@@ -85,7 +85,7 @@ async function initialize() {
     import('./rendering.mjs'),
   ]);
 
-  const renderer = new THREE.WebGLRenderer({ antialias: settings.quality === 'high', powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   const gl = renderer.getContext?.();
   const rendererHint = gl?.getExtension('WEBGL_debug_renderer_info');
   const machine = rendererHint ? String(gl.getParameter(rendererHint.UNMASKED_RENDERER_WEBGL)) : '';
@@ -107,7 +107,7 @@ async function initialize() {
   renderer.toneMapping = THREE.AgXToneMapping;
   renderer.toneMappingExposure = 1.09;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
   renderer.domElement.setAttribute('aria-label', 'Interaktívny 3D model bytu');
   renderer.domElement.setAttribute('role', 'img');
@@ -198,12 +198,13 @@ async function initialize() {
   sun.position.set(5.0, 6.1, -15.8);
   sun.target.position.set(5.0, 0.5, -0.05);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(2048, 2048);
+  let shadowResolution = Math.min(2048, device.maxTextureSize);
+  sun.shadow.mapSize.set(shadowResolution, shadowResolution);
   Object.assign(sun.shadow.camera, { left: -8.2, right: 8.2, top: 6.9, bottom: -6.9, near: 0.5, far: 30 });
   sun.shadow.camera.updateProjectionMatrix();
   sun.shadow.bias = -0.00035;
   sun.shadow.normalBias = 0.019;
-  sun.shadow.radius = 3.7;
+  sun.shadow.radius = 2.2;
   scene.add(sun, sun.target);
 
   function bounce(color, watts, x, y, z, range) {
@@ -234,7 +235,7 @@ async function initialize() {
   const lampAmountByZone = new Map();
 
   // Window-facing reflections on metals come from this neutral studio environment.
-  const walkCamera = new THREE.PerspectiveCamera(55, 1, 0.07, 84);
+  const walkCamera = new THREE.PerspectiveCamera(52, 1, 0.07, 84);
   walkCamera.rotation.order = 'YXZ';
   const planCamera = new THREE.OrthographicCamera(-7, 7, 4.5, -4.5, 0.1, 80);
   const tour = [
@@ -374,7 +375,7 @@ async function initialize() {
       lampAmountByZone.set(entry.zone, (lampAmountByZone.get(entry.zone) ?? 0) + light.intensity);
     }
     updateRoomFill(prefs);
-    renderer.toneMappingExposure = THREE.MathUtils.lerp(1.20 + soft * 0.04, 1.18, amount);
+    renderer.toneMappingExposure = THREE.MathUtils.lerp(1.16 + soft * 0.03, 1.14, amount);
     outside.setEvening(amount, soft);
     scene.background.copy(studioView ? stageColor : skyDay);
     if (!studioView) scene.background.lerp(skySoft, soft).lerp(skyEvening, amount);
@@ -669,7 +670,7 @@ async function initialize() {
   function updateProjection() {
     const aspect = frameWidth / frameHeight;
     walkCamera.aspect = aspect;
-    walkCamera.fov = activeFeature ? activeFeature.fov + (aspect < 1 ? 10 : 0) : aspect < 1 ? 63 : 55;
+    walkCamera.fov = activeFeature ? activeFeature.fov + (aspect < 1 ? 10 : 0) : aspect < 1 ? 60 : 52;
     walkCamera.updateProjectionMatrix();
     const span = Math.max(5.90, 7.20 / Math.max(aspect, 0.4)) / orbit.zoom;
     planCamera.left = -span * aspect;
@@ -1064,6 +1065,12 @@ async function initialize() {
       living.setQuality?.(geometryTier);
       outside.setQuality?.(geometryTier);
     }
+    const desiredShadowResolution = Math.min(display.lightingTier === 'high' ? 3072 : 2048, device.maxTextureSize);
+    if (shadowResolution !== desiredShadowResolution) {
+      shadowResolution = desiredShadowResolution;
+      sun.shadow.mapSize.set(shadowResolution, shadowResolution);
+      renderer.shadowMap.needsUpdate = true;
+    }
     if (effectiveTier !== display.lightingTier) {
       effectiveTier = display.lightingTier;
       budgetLights = effectiveTier === 'lite';
@@ -1448,7 +1455,7 @@ async function initialize() {
     if (errorState) errorState.hidden = true;
     lostContext = false;
     effectiveTier = undefined;
-    renderer.shadowMap.type = THREE.PCFShadowMap;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.shadowMap.autoUpdate = false;
     onResize();
   });
