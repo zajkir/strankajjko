@@ -35,8 +35,10 @@ const completed = new Set();
 const failed = new Set();
 
 function mark(key, success) {
-  completed.add(key);
-  if (!success) failed.add(key);
+  if (success !== undefined) {
+    completed.add(key);
+    if (!success) failed.add(key);
+  }
   const status = document.getElementById('real-model-status');
   if (status) {
     const pending = Math.max(0, totalByKey.size - completed.size);
@@ -137,7 +139,7 @@ export async function mountRealAsset(THREE, {
   onReady = () => {}, onError = () => {},
 }) {
   totalByKey.add(key);
-  mark(key, true);
+  mark(key);
   try {
     if (!priority) await new Promise(resolve => setTimeout(resolve, 260));
     const gltf = await loadGLTF(key);
