@@ -9,6 +9,8 @@
   <link rel="stylesheet" href="./style.css">
   <link rel="stylesheet" href="./photo-tour.css">
   <link rel="preload" href="./renders/byt06-living-hd.webp" as="image" type="image/webp">
+  <!-- Official GLTFLoader and its utils use the same bundled Three.js r179. -->
+  <script type="importmap">{"imports":{"three":"./vendor/three.module.min.js"}}</script>
   <link rel="modulepreload" href="./vendor/three.module.min.js">
   <link rel="modulepreload" href="./vendor/three.core.min.js">
   <noscript><style>#loading { display: none !important; }</style></noscript>
@@ -103,6 +105,7 @@
       <section class="visualizer" aria-label="Vizualizácia a pôdorys">
         <div class="stage" id="viewport">
           <div id="scene-host" class="scene" tabindex="0" aria-label="3D priestor bytu"></div>
+          <div id="real-model-status" class="real-model-status" role="status" aria-live="polite" hidden></div>
           <!-- This guided photo-tour uses the original high-res architectural renders.
                These are NOT 360-degree images or replacements for the realtime 3D geometry. -->
           <section id="photoreal-host" class="photoreal-host" aria-label="Fotorealistické zábery miestností" hidden>
