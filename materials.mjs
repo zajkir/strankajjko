@@ -107,12 +107,12 @@ export function createMaterials(THREE, {
     envMapIntensity: 0.52,
   };
   const stoneFinish = {
-    roughness: 0.42,
+    roughness: 0.37,
     roughnessMap: texture('marble-roughness', false, 1, 1, 'roughness'),
     ior: 1.49,
-    clearcoat: 0.17,
-    clearcoatRoughness: 0.39,
-    envMapIntensity: 0.66,
+    clearcoat: 0.29,
+    clearcoatRoughness: 0.26,
+    envMapIntensity: 0.74,
   };
 
   return {
@@ -206,10 +206,11 @@ export function createMaterials(THREE, {
     }),
     ceramic: physical({
       color: 0xebe7df,
-      roughness: 0.3,
-      clearcoat: 0.27,
-      clearcoatRoughness: 0.25,
-      envMapIntensity: 0.62,
+      roughness: 0.24,
+      ior: 1.51,
+      clearcoat: 0.42,
+      clearcoatRoughness: 0.18,
+      envMapIntensity: 0.68,
     }),
     setQuality(tier) {
       if (tier === 'ultra') tier = 'high';
