@@ -1604,7 +1604,10 @@ function makeBath(kit) {
     0.035, 0.030, 0.035, 22));
   wandHead.castShadow = false;
   const tubHardware = [shower];
-  const tubBlock = kit.movableBlock(5.315, 2.390, 6.835, 3.122);
+  // Collision surfaces follow the glass SCREEN, not the entire old bathtub
+  // footprint. Users can now actually walk through the ~56cm opening.
+  const tubBlock = kit.movableBlock(5.320, 2.380, 6.255, 2.409);
+  kit.movableBlock(5.319, 2.406, 5.347, 3.103);
   const showerModels = modelSet('shower', [
     ['shower', 'Moderný presklený sprchovací kút', [shower]],
   ]);
