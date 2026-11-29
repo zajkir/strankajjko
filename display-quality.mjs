@@ -1,11 +1,11 @@
 // Keep the canvas sampling budget separate from material, lighting and postprocessing costs.
 const SOFTWARE_RENDERER = /swiftshader|llvmpipe|softpipe|swrast|software|basic render|microsoft warp/i;
 const DESKTOP = Object.freeze({
-  stillRatio: 1.65, motionRatio: 1.12,
-  stillPixels: 5_200_000, motionPixels: 1_950_000,
+  stillRatio: 1.78, motionRatio: 1.20,
+  stillPixels: 5_200_000, motionPixels: 2_250_000,
 });
 const MOBILE = Object.freeze({
-  stillRatio: 1.46, motionRatio: 0.97,
+  stillRatio: 1.52, motionRatio: 1.00,
   stillPixels: 2_900_000, motionPixels: 1_180_000,
 });
 const SOFTWARE = Object.freeze({
@@ -91,8 +91,13 @@ export function displayPlan({
 
   const maxPixels = Math.min(pixels, natural(pixelBudget, Infinity));
   const maxDimension = natural(device.maxTextureSize, 8192);
+  // Give 1x desktop screens a sharper still frame without increasing walk cost.
+  const canSupersample = !device.software && !device.coarse && !device.constrained;
+  const dprCap = canSupersample
+    ? Math.max(native, preference === 'high' ? (moving ? 1.3 : 2.0) : (moving ? 1 : 1.35))
+    : native;
   const fit = Math.min(
-    native, ratioTarget, Math.sqrt(maxPixels / (cssWidth * cssHeight)),
+    dprCap, ratioTarget, Math.sqrt(maxPixels / (cssWidth * cssHeight)),
     maxDimension / Math.max(cssWidth, cssHeight),
   );
   // Quantize down so a steady budget never reallocates a slightly oversized buffer.
@@ -100,9 +105,11 @@ export function displayPlan({
   const pixelWidth = Math.max(1, Math.floor(cssWidth * ratio));
   const pixelHeight = Math.max(1, Math.floor(cssHeight * ratio));
   const economicalLighting = preference === 'lite' || device.software || (preference === 'auto' && device.constrained);
-  const lightingTier = economicalLighting ? 'lite' : preference;
+  // Many local lights and AO are valuable for still images but costly while walking.
+  const lightingTier = economicalLighting ? 'lite' : (preference === 'high' && moving ? 'auto' : preference);
   const geometryTier = preference === 'high' && device.software ? 'auto' : preference;
-  const postProcess = preference === 'high' && !moving && !economicalLighting &&
-    pixelWidth * pixelHeight <= 3_100_000;
+  const postProcess = !moving && !economicalLighting &&
+    (preference === 'high' || (!device.coarse && !device.constrained && preference === 'auto')) &&
+    pixelWidth * pixelHeight <= (preference === 'high' ? 3_500_000 : 2_400_000);
   return { ratio, pixelWidth, pixelHeight, lightingTier, geometryTier, postProcess };
 }
