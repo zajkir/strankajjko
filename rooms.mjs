@@ -2016,7 +2016,7 @@ function makeWC(kit) {
   // slab hidden behind a separate sink was the source of the old intersections.
   // Seven carefully shaped rings create the porcelain rim, bowl and sump.
   const profile = [
-    [0.170, 0.123, 0.799],
+    [0.170, 0.123, 0.770],
     [0.171, 0.123, 0.846],
     [0.159, 0.114, 0.852],
     [0.148, 0.104, 0.842],
