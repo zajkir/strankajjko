@@ -75,6 +75,8 @@ if (root && opener) {
     number.textContent = String(selected + 1).padStart(2, '0') + ' / ' + String(scenes.length).padStart(2, '0');
     image.alt = 'Fotorealistická vizualizácia: ' + scene.label;
     image.style.objectPosition = scene.position;
+    document.querySelectorAll('.room-button[data-room]').forEach(button =>
+      button.classList.toggle('is-photo-current', button.dataset.room === scene.room));
     buttons.forEach((button, id) => {
       const chosen = id === selected;
       button.classList.toggle('is-current', chosen);
@@ -113,6 +115,8 @@ if (root && opener) {
     active = false;
     ++sequence;
     document.body.classList.remove('photo-tour-active');
+    document.querySelectorAll('.room-button[data-room]').forEach(button =>
+      button.classList.remove('is-photo-current'));
     opener.setAttribute('aria-pressed', 'false');
     opener.textContent = 'Fotorealistická prehliadka';
     if (remember) saveChoice('3d');
