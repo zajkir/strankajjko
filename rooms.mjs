@@ -1656,6 +1656,13 @@ function makeBath(kit) {
   for (let i = -2; i <= 2; i++) {
     box(brass, 5.165 + i * 0.011, 0.0091, 1.745, 0.0031, 0.001, 0.066, 0.001).castShadow = false;
   }
+  // Continuous indirect cove lighting is less harsh than bare point lights.
+  const coveStrip = box(warmDiffuser, 5.875, 2.636, 3.111, 2.25, 0.006, 0.015, 0.002);
+  coveStrip.castShadow = false;
+  hideInOverview(coveStrip);
+  const coveL = light(5.84, 2.51, 2.98, 4.4, 0xffe4c9, 2.15,
+    'bath-cove-light', 'Nepriame stropné osvetlenie');
+  coveL.userData.emitter = { material: warmDiffuser, strength: 1.40 };
   const nicheLight = light(ledgeX, y1 - 0.095, rim - 0.016, 3.1, 0xffbd94, 1.45, 'bath-niche', 'Nika pri vani');
   nicheLight.userData.emitter = { material: nicheDiffuser, strength: 1.9 };
   // Architectural downlights and small recessed lenses remain visible in all quality modes.
