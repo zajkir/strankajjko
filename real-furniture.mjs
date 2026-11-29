@@ -31,6 +31,15 @@ export const REAL_ASSETS = Object.freeze({
 const templateCache = new Map();
 const tasks = [];
 let active = 0;
+// Avoid decoding and uploading several large GLB textures simultaneously
+// on phones/low-memory devices while the user moves through the apartment.
+const limitedGpu = (
+  (typeof navigator !== 'undefined' && Number(navigator.deviceMemory) > 0 &&
+    Number(navigator.deviceMemory) <= 4) ||
+  (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)
+);
+const maxConcurrentDownloads = limitedGpu ? 1 : 2;
+let hideSuccessTimer = null;
 let loaderPromise;
 const totalByKey = new Set();
 const completed = new Set();
@@ -40,6 +49,7 @@ function mark(key, success) {
   if (success !== undefined) {
     completed.add(key);
     if (!success) failed.add(key);
+    else failed.delete(key);
   }
   const status = document.getElementById('real-model-status');
   if (status) {
@@ -51,11 +61,16 @@ function mark(key, success) {
       : '3D modely načítané';
     status.classList.toggle('asset-warning', pending === 0 && failed.size > 0);
     status.classList.toggle('asset-done', pending === 0 && failed.size === 0);
+    if (hideSuccessTimer !== null) clearTimeout(hideSuccessTimer);
+    // Keep warnings visible but avoid a permanent "models loaded" overlay.
+    if (pending === 0 && failed.size === 0) {
+      hideSuccessTimer = setTimeout(() => { status.hidden = true; }, 4500);
+    }
   }
 }
 
 function runQueue() {
-  while (active < 2 && tasks.length) {
+  while (active < maxConcurrentDownloads && tasks.length) {
     const task = tasks.shift();
     active++;
     task().finally(() => {
@@ -119,11 +134,23 @@ function fitAsset(THREE, source, width, height, depth, yaw) {
     -bounds.min.y * sy,
     -(bounds.min.z + dimensions.z / 2) * sz,
   );
+  let shadowDraws = 0;
+  const shadowLimit = limitedGpu ? 7 : 20;
   model.traverse(part => {
     if (!part.isMesh) return;
-    part.castShadow = true;
-    part.receiveShadow = true;
-    if (part.material?.isMaterial) part.material.envMapIntensity = Math.min(1.4, part.material.envMapIntensity ?? 1);
+    const materials = Array.isArray(part.material) ? part.material : [part.material];
+    const transparent = materials.some(material => material?.transparent);
+    const vertices = part.geometry?.attributes?.position?.count ?? 0;
+    // The silhouette needs shadows, but tiny details and translucent surfaces
+    // should not each consume a separate costly shadow-map draw call.
+    part.castShadow = !transparent && shadowDraws < shadowLimit && vertices < 150000;
+    if (part.castShadow) shadowDraws++;
+    part.receiveShadow = !transparent;
+    for (const material of materials) {
+      if (material?.isMaterial) {
+        material.envMapIntensity = Math.min(1.4, material.envMapIntensity ?? 1);
+      }
+    }
   });
   const pivot = new THREE.Group();
   pivot.rotation.y = yaw;
