@@ -243,7 +243,9 @@ async function initialize() {
   const tour = [
     { id: 'living', x: 3.65, z: 2.74, lookX: 1.50, lookZ: 0.70, pitch: -0.10 },
     { id: 'kitchen', x: 3.60, z: 3.22, lookX: 1.37, lookZ: 4.09, pitch: -0.107 },
-    { id: 'bedroom', x: 5.99, z: -1.78, lookX: 8.40, lookZ: -2.65, pitch: -0.104 },
+    // Stand away from the desk lamp; the previous shot exaggerated its size
+    // because the lens was only half a metre away from the work area.
+    { id: 'bedroom', x: 6.43, z: -1.80, lookX: 8.40, lookZ: -2.72, pitch: -0.072 },
     { id: 'bathroom', x: 5.68, z: 1.72, lookX: 5.35, lookZ: 2.60, pitch: -0.16 },
     { id: 'wc', x: 6.57, z: 0.305, lookX: 6.69, lookZ: 1.12, pitch: -0.20 },
     { id: 'hall', x: 4.90, z: 4.36, lookX: 5.58, lookZ: 3.85, pitch: -0.06 },
@@ -680,7 +682,7 @@ async function initialize() {
   function updateProjection() {
     const aspect = frameWidth / frameHeight;
     walkCamera.aspect = aspect;
-    walkCamera.fov = activeFeature ? activeFeature.fov + (aspect < 1 ? 10 : 0) : aspect < 1 ? 60 : 52;
+    walkCamera.fov = activeFeature ? activeFeature.fov + (aspect < 1 ? 9 : 0) : aspect < 1 ? 59 : 49;
     walkCamera.updateProjectionMatrix();
     const span = Math.max(5.90, 7.20 / Math.max(aspect, 0.4)) / orbit.zoom;
     planCamera.left = -span * aspect;
