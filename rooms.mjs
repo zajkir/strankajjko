@@ -1738,12 +1738,12 @@ function makeBath(kit) {
     normalScale: new THREE.Vector2(0.26, 0.26),
     side: THREE.DoubleSide,
   });
-  const bathMat = box(bathCotton, 5.350, 0.012, 2.385,
-    0.54, 0.016, 0.71, 0.009);
+  const bathMat = box(bathCotton, 5.350, 0.012, 2.125,
+    0.54, 0.016, 0.43, 0.009);
   bathMat.castShadow = false;
   for (const sign of [-1, 1]) {
-    const border = box(linen, 5.350, 0.022, 2.385 + sign * 0.324,
-      0.50, 0.0035, 0.024, 0.001);
+    const border = box(linen, 5.350, 0.022, 2.125 + sign * 0.193,
+      0.50, 0.0035, 0.023, 0.001);
     border.castShadow = false;
   }
 
