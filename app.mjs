@@ -79,8 +79,8 @@ async function initialize() {
     import('./vendor/three.module.min.js'),
     import('./materials.mjs'),
     import('./architecture.mjs'),
-    import('./living.mjs'),
-    import('./rooms.mjs'),
+    import('./living.mjs?rev=9f4f99e'),
+    import('./rooms.mjs?rev=9f4f99e'),
     import('./exterior.mjs'),
     import('./rendering.mjs'),
   ]);

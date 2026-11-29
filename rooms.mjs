@@ -1,5 +1,5 @@
 import { bathTubWall } from './plan.mjs';
-import { mountRealAsset } from './real-furniture.mjs';
+import { mountRealAsset } from './real-furniture.mjs?rev=9f4f99e';
 
 export function furnishRooms(ctx) {
   const kit = makeRoomKit(ctx);
