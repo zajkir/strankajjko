@@ -1,0 +1,1297 @@
+export function furnishLiving({ THREE, scene, materials, block, lamp, interactive, invalidate }) {
+  const room = new THREE.Group();
+  room.name = 'Zariadenie obývačky a kuchyne';
+  scene.add(room);
+  const depth = 4.826;
+  const kitchen = new THREE.Group();
+  const westRun = new THREE.Group();
+  const westOffset = [-0.19, 0.08];
+  let defaultHost = room;
+  const wallDecor = new THREE.Group();
+  wallDecor.name = 'Závesy a nástenné obrazy';
+  const mediaWall = new THREE.Group();
+  mediaWall.name = 'Dubová stena s čiernou nikou';
+  const designObjects = { quiet: new THREE.Group(), atelier: new THREE.Group(), botanical: new THREE.Group() };
+  const fixtures = { quiet: new THREE.Group(), atelier: new THREE.Group(), botanical: new THREE.Group() };
+  const artMaterials = [];
+  const diningSet = new THREE.Group();
+  const pendantRig = new THREE.Group();
+  const ceilingHardware = new THREE.Group();
+  const sofaModel = new THREE.Group();
+  const coffeeModel = new THREE.Group();
+  const secondaryTable = new THREE.Group();
+  const movingDoors = new Map();
+  const makeChoices = keys => Object.fromEntries(keys.map(key => [key, new THREE.Group()]));
+  const sofaChoices = makeChoices(['sectional', 'linear', 'lounge']);
+  const diningChoices = makeChoices(['oval', 'round', 'rounded']);
+  const coffeeChoices = makeChoices(['nesting', 'oval', 'stone']);
+  const nestingTops = makeChoices(['quiet', 'atelier', 'botanical']);
+
+  const standard = (color, roughness = 0.65, options = {}) =>
+    new THREE.MeshStandardMaterial({color, roughness, ...options});
+  const wallStone = materials.limestone.clone();
+  wallStone.roughness = 0.34;
+  const cabinet = materials.walnut.clone();
+  const furnitureWood = materials.walnut.clone();
+  const diningWood = materials.walnut.clone();
+  const panelWood = (materials.oakVeneer ?? materials.walnut).clone();
+  const consoleStone = materials.limestone.clone();
+  const brass = materials.brass.clone();
+  const kitchenBrass = materials.brass.clone();
+  const metal = standard(0x292824, 0.46, { metalness: 0.55 });
+  const blackGlass = standard(0x191915, 0.21, { metalness: 0.48 });
+  const screen = standard(0x282b29, 0.26, { metalness: 0.36 });
+  const frame = standard(0x3a2d24, 0.38);
+  const kitchenFrame = frame.clone();
+  const cream = standard(0xe0d3bc, 0.94);
+  const rust = standard(0x945649, 0.8);
+  const olive = standard(0x687151, 0.84);
+  const oat = standard(0xb6a188, 0.8);
+  const diningSeat = oat.clone();
+  const fruit = standard(0x98734f, 0.70);
+  const sageGlass = standard(0x656e4d, 0.36);
+  const applianceLiner = standard(0xd5d7d0, 0.42);
+  const interiorWood = standard(0x7b6d58, 0.66);
+  const ceramic = standard(0xe8dbc3, 0.38);
+  const porcelain = standard(0xede7d7, 0.27);
+  const fabric = materials.fabric.clone();
+
+  function put(geometry, material, x, y, z, host = defaultHost, shadows = true, leanGeometry) {
+    const mesh = new THREE.Mesh(geometry, material);
+    if (leanGeometry !== undefined) mesh.userData.leanGeometry = leanGeometry;
+    mesh.position.set(x, y, z);
+    mesh.castShadow = shadows;
+    mesh.receiveShadow = true;
+    host.add(mesh);
+    return mesh;
+  }
+
+  const boxCache = new Map();
+  function box(w, h, d, material, x, y, z, host, shadows) {
+    const key = [w, h, d].join('/');
+    if (!boxCache.has(key)) boxCache.set(key, new THREE.BoxGeometry(w, h, d));
+    return put(boxCache.get(key), material, x, y, z, host, shadows);
+  }
+
+  const roundedCache = new Map();
+  function rounded(w, h, depth, radius, material, x, y, z, host, shadows) {
+    const key = [w, h, depth, radius].join('/');
+    if (!roundedCache.has(key)) {
+      const bevel = Math.min(radius * 0.55, depth * 0.21);
+      const halfW = w / 2 - bevel;
+      const halfH = h / 2 - bevel;
+      const r = Math.min(radius, halfW * 0.9, halfH * 0.9);
+      const s = new THREE.Shape();
+      s.moveTo(-halfW + r, -halfH);
+      s.lineTo(halfW - r, -halfH);
+      s.quadraticCurveTo(halfW, -halfH, halfW, -halfH + r);
+      s.lineTo(halfW, halfH - r);
+      s.quadraticCurveTo(halfW, halfH, halfW - r, halfH);
+      s.lineTo(-halfW + r, halfH);
+      s.quadraticCurveTo(-halfW, halfH, -halfW, halfH - r);
+      s.lineTo(-halfW, -halfH + r);
+      s.quadraticCurveTo(-halfW, -halfH, -halfW + r, -halfH);
+      function makeRounded(bevelSegments, curveSegments) {
+        const geometry = new THREE.ExtrudeGeometry(s, {
+          depth: depth - bevel * 2,
+          bevelEnabled: true,
+          bevelThickness: bevel,
+          bevelSize: bevel,
+          bevelSegments,
+          curveSegments,
+        });
+        geometry.center();
+        geometry.computeBoundingBox();
+        const bounds = geometry.boundingBox.getSize(new THREE.Vector3());
+        const uv = geometry.getAttribute('uv');
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / bounds.x, uv.getY(i) / Math.max(bounds.y, bounds.z));
+        return geometry;
+      }
+      roundedCache.set(key, [makeRounded(3, 6), makeRounded(1, 3)]);
+    }
+    const [full, lean] = roundedCache.get(key);
+    return put(full, material, x, y, z, host, shadows, lean);
+  }
+
+  function cylinder(top, bottom, h, material, x, y, z, host, segments = 28, shadows = true) {
+    const geometry = new THREE.CylinderGeometry(top, bottom, h, segments);
+    const leanSegments = segments > 40 ? 24 : segments > 24 ? 16 : 12;
+    const lean = segments > leanSegments ? new THREE.CylinderGeometry(top, bottom, h, leanSegments) : undefined;
+    return put(geometry, material, x, y, z, host, shadows, lean);
+  }
+
+  const sphere = new THREE.SphereGeometry(1, 22, 12);
+  const detailSphere = new THREE.SphereGeometry(1, 12, 8);
+  const leanSphere = new THREE.SphereGeometry(1, 10, 6);
+  const leanDetailSphere = new THREE.SphereGeometry(1, 8, 5);
+  function ellipsoid(w, h, d, material, x, y, z, host, shadows = true) {
+    const detail = !shadows && Math.max(w, h, d) < 0.10;
+    const mesh = put(detail ? detailSphere : sphere, material, x, y, z, host, shadows,
+      detail ? leanDetailSphere : leanSphere);
+    mesh.scale.set(w, h, d);
+    return mesh;
+  }
+
+  function branch(points, radius, material, host, shadows = true) {
+    const path = new THREE.CatmullRomCurve3(points.map(point => new THREE.Vector3(...point)));
+    const near = radius > 0.01;
+    const geometry = new THREE.TubeGeometry(path, near ? 18 : 10, radius, near ? 10 : 6, false);
+    const lean = new THREE.TubeGeometry(path, near ? 11 : 6, radius, near ? 6 : 4, false);
+    return put(geometry, material, 0, 0, 0, host, shadows, lean);
+  }
+
+  function horizontalShape(width, length, h, mat, x, y, z, host, radius = 0.08) {
+    const object = rounded(width, length, h, radius, mat, x, y, z, host);
+    object.rotation.x = -Math.PI / 2;
+    return object;
+  }
+
+  function cabinetDoor(id, label, x, z, bounds, angle, parent, offset = [0, 0]) {
+    const pivot = new THREE.Group();
+    pivot.position.set(x, 0, z);
+    pivot.name = label;
+    const hingeX = x + offset[0];
+    const hingeZ = z + offset[1];
+    const collision = block(hingeX, depth - hingeZ, hingeX, depth - hingeZ);
+    const door = { id, label, hingeX, hingeZ, pivot, bounds, angle, parent, collision, open: false, animation: 0 };
+    movingDoors.set(id, door);
+    return pivot;
+  }
+
+  // Linka obopína juhozápadný roh, severné okno zostáva voľné.
+  kitchen.position.z = depth;
+  kitchen.scale.z = -1;
+  westRun.position.set(westOffset[0], 0, westOffset[1]);
+  kitchen.add(westRun);
+  defaultHost = westRun;
+  const westX = 0.535;
+  box(0.597, 0.819, 1.548, cabinet, westX - 0.0245, 0.43, 1.502);
+  box(0.516, 0.081, 1.533, metal, westX - 0.022, 0.042, 1.502);
+  box(0.660, 0.048, 1.559, wallStone, westX + 0.006, 0.892, 1.502);
+  box(0.027, 0.555, 1.548, wallStone, 0.204, 1.193, 1.502);
+  box(0.382, 0.716, 1.03, cabinet, westX - 0.142, 1.828, 1.243);
+  const upperHinge = cabinetDoor('upper', 'Horná skrinka', 0.598, 1.768, [-0.014, 0, 0.022, 0.503], 1.33, westRun, westOffset);
+  box(0.027, 0.695, 0.503, cabinet, 0, 1.828, 0.2515, upperHinge);
+  box(0.018, 0.013, 0.114, kitchenBrass, 0.02, 1.496, 0.423, upperHinge, false);
+  box(0.027, 0.706, 0.52, interiorWood, 0.217, 1.828, 2.02);
+  box(0.377, 0.705, 0.027, cabinet, 0.393, 1.828, 2.265);
+  for (const y of [1.483, 1.819, 2.173]) box(0.372, 0.025, 0.504, cabinet, 0.394, y, 2.016);
+  for (const z of [1.891, 2.09]) {
+    for (let i = 0; i < 5; i++) cylinder(0.067, 0.057, 0.012, porcelain, 0.402, 1.51 + i * 0.012, z, westRun, 24, false);
+    cylinder(0.043, 0.034, 0.072, ceramic, 0.398, 1.869, z, westRun, 20, false);
+    cylinder(0.032, 0.032, 0.002, interiorWood, 0.398, 1.905, z, westRun, 20, false);
+  }
+  for (const z of [0.991, 1.503]) {
+    box(0.027, 0.695, 0.503, cabinet, westX + 0.059, 1.828, z);
+    box(0.018, 0.013, 0.114, kitchenBrass, westX + 0.077, 1.497, z, westRun, false);
+  }
+
+  const led = standard(0xffd8a3, 0.54, { emissive: 0xffc685, emissiveIntensity: 0.6 });
+  box(0.022, 0.009, 1.45, led, westX + 0.021, 1.465, 1.502, westRun, false);
+  for (const z of [1.11, 1.96]) {
+    const stripLight = new THREE.PointLight(0xffddb4, 1.8, 1.35, 2);
+    stripLight.position.set(westX + 0.12, 1.39, z);
+    westRun.add(stripLight);
+    stripLight.name = 'LED pod skrinkami';
+    stripLight.userData.fixture = { id: 'lamp-kitchen-strip', zone: 'kitchen' };
+    lamp(stripLight);
+  }
+  for (const z of [0.964, 2.046]) {
+    for (const [y, h] of [[0.725, 0.188], [0.503, 0.244], [0.249, 0.24]]) {
+      box(0.023, h, 0.449, cabinet, westX + 0.281, y, z);
+      box(0.024, 0.016, 0.142, kitchenBrass, westX + 0.300, y + h / 2 - 0.043, z);
+    }
+  }
+
+  const oven = new THREE.Group();
+  oven.position.set(westX + 0.296, 0, 1.506);
+  westRun.add(oven);
+  box(0.026, 0.693, 0.601, metal, 0, 0.481, 0, oven);
+  box(0.014, 0.417, 0.532, blackGlass, 0.016, 0.456, 0, oven);
+  box(0.012, 0.046, 0.193, screen, 0.020, 0.759, 0, oven, false);
+  const dial = standard(0x48443e, 0.37, { metalness: 0.44 });
+  for (const z of [-0.196, 0.196]) {
+    cylinder(0.027, 0.028, 0.019, dial, 0.034, 0.759, z, oven, 24, false).rotation.z = -Math.PI / 2;
+    box(0.011, 0.014, 0.005, ceramic, 0.046, 0.771, z, oven, false);
+  }
+  for (const z of [-0.035, -0.024, -0.013, 0.025, 0.036]) {
+    box(0.004, 0.014, 0.004, led, 0.028, 0.76, z, oven, false);
+  }
+  box(0.039, 0.021, 0.497, metal, 0.041, 0.693, 0, oven);
+  box(0.462, 0.007, 0.55, blackGlass, westX + 0.058, 0.918, 1.506);
+  const burner = new THREE.RingGeometry(0.073, 0.075, 40);
+  const burnerMarks = standard(0x9d9a8e, 0.68, { side: THREE.DoubleSide });
+  for (const [x, z] of [[0.491, 1.385], [0.696, 1.385], [0.491, 1.623], [0.696, 1.623]]) {
+    const ring = put(burner, burnerMarks, x, 0.922, z, westRun, false);
+    ring.rotation.x = -Math.PI / 2;
+  }
+
+  // Prepojenie pracovných dosiek v odskoku a vysoká skrinka na južnej strane.
+  defaultHost = kitchen;
+  box(0.633, 0.823, 0.774, cabinet, 0.523, 0.432, 0.403);
+  box(0.643, 0.048, 0.784, wallStone, 0.522, 0.892, 0.408);
+  box(0.612, 0.715, 0.023, cabinet, 0.523, 0.464, 0.796);
+  box(0.594, 0.076, 0.031, metal, 0.524, 0.047, 0.778);
+  box(0.153, 0.015, 0.024, kitchenBrass, 0.523, 0.779, 0.818);
+  box(0.64, 0.33, 0.020, wallStone, 0.522, 1.071, 0.023);
+  horizontalShape(0.27, 0.20, 0.032, cabinet, 0.516, 0.934, 0.448, kitchen, 0.045).rotation.z = 0.11;
+  cylinder(0.054, 0.042, 0.071, ceramic, 0.514, 0.988, 0.453, kitchen, 24);
+  box(0.635, 0.794, 0.664, cabinet, 1.165, 2.139, 0.3595);
+  box(0.635, 0.278, 0.664, cabinet, 1.165, 0.154, 0.3595);
+  for (const x of [0.858, 1.471]) box(0.022, 1.48, 0.664, cabinet, x, 1.017, 0.3595);
+  box(0.588, 1.46, 0.022, applianceLiner, 1.165, 1.017, 0.093);
+  for (const x of [0.886, 1.445]) box(0.024, 1.46, 0.567, applianceLiner, x, 1.017, 0.387);
+  for (const y of [0.305, 0.579, 0.857, 1.185, 1.48, 1.738]) {
+    box(0.557, 0.02, 0.532, applianceLiner, 1.165, y, 0.363);
+    box(0.558, 0.012, 0.028, porcelain, 1.165, y + 0.008, 0.636, kitchen, false);
+  }
+  box(0.238, 0.018, 0.047, led, 1.165, 1.719, 0.36, kitchen, false);
+  for (const x of [1.011, 1.104, 1.197]) {
+    box(0.064, 0.17, 0.066, sageGlass, x, 1.28, 0.444, kitchen, false);
+    box(0.046, 0.055, 0.005, porcelain, x, 1.287, 0.479, kitchen, false);
+    cylinder(0.021, 0.022, 0.018, porcelain, x, 1.371, 0.444, kitchen, 16, false);
+  }
+  for (const x of [1.103, 1.274]) {
+    cylinder(0.057, 0.046, 0.069, ceramic, x, 1.529, 0.407, kitchen, 20, false);
+    cylinder(0.054, 0.054, 0.008, applianceLiner, x, 1.565, 0.407, kitchen, 20, false);
+  }
+  box(0.425, 0.046, 0.285, applianceLiner, 1.165, 0.608, 0.48, kitchen, false);
+  for (const x of [1.038, 1.148, 1.248, 1.321]) {
+    ellipsoid(0.039, 0.026, 0.035, fruit, x, 0.65, 0.483 + 0.039 * Math.sin(x * 20), kitchen, false);
+  }
+  const fridgeHinge = cabinetDoor('fridge', 'Chladnička', 0.861, 0.705, [0, -0.016, 0.604, 0.029], -1.31, kitchen);
+  box(0.604, 1.46, 0.024, cabinet, 0.302, 1.017, 0, fridgeHinge);
+  box(0.551, 1.415, 0.014, applianceLiner, 0.306, 1.017, -0.013, fridgeHinge, false);
+  box(0.012, 0.114, 0.019, kitchenBrass, 0.55, 1.61, 0.019, fridgeHinge);
+  for (const y of [0.512, 0.804, 1.127]) {
+    box(0.495, 0.015, 0.052, applianceLiner, 0.302, y, -0.036, fridgeHinge, false);
+    box(0.495, 0.053, 0.013, porcelain, 0.302, y + 0.026, -0.064, fridgeHinge, false);
+  }
+  box(0.604, 0.546, 0.024, cabinet, 1.165, 2.029, 0.703);
+  box(0.604, 0.226, 0.024, cabinet, 1.165, 2.422, 0.703);
+  box(0.013, 0.118, 0.022, kitchenBrass, 1.411, 1.875, 0.722);
+  box(0.616, 0.076, 0.03, metal, 1.165, 0.053, 0.679);
+  box(0.992, 0.68, 0.527, cabinet, 2.002, 0.368, 0.39);
+  box(0.992, 0.062, 0.064, cabinet, 2.002, 0.833, 0.647);
+  box(0.969, 0.075, 0.47, metal, 2.002, 0.046, 0.389);
+  box(1.004, 0.543, 0.024, wallStone, 2.002, 1.177, 0.020);
+  for (const x of [1.753, 2.249]) {
+    box(0.484, 0.716, 0.028, cabinet, x, 0.471, 0.66);
+    box(0.149, 0.015, 0.018, kitchenBrass, x, 0.789, 0.682);
+  }
+
+  // Otvor v pracovnej doske má skutočnú nerezovú vaňu s odtokom.
+  const sinkX = 2.004, sinkZ = 0.407;
+  const sinkWidth = 0.416, sinkDepth = 0.311;
+  const counterTop = new THREE.Shape();
+  counterTop.moveTo(1.501, -0.016);
+  counterTop.lineTo(2.504, -0.016);
+  counterTop.lineTo(2.504, -0.702);
+  counterTop.lineTo(1.501, -0.702);
+  counterTop.closePath();
+  function roundedContour(width, depth, radius, sample) {
+    const quadrant = Math.floor(sample / 7);
+    const angle = (quadrant + (sample % 7) / 6) * Math.PI / 2;
+    const xSign = (quadrant === 0 || quadrant === 3) ? 1 : -1;
+    const zSign = quadrant < 2 ? 1 : -1;
+    return [
+      xSign * (width / 2 - radius) + Math.cos(angle) * radius,
+      zSign * (depth / 2 - radius) + Math.sin(angle) * radius,
+    ];
+  }
+  const drill = new THREE.Path();
+  for (let i = 0; i < 28; i++) {
+    const [x, z] = roundedContour(sinkWidth, sinkDepth, 0.031, i);
+    if (i === 0) drill.moveTo(sinkX + x, -(sinkZ + z));
+    else drill.lineTo(sinkX + x, -(sinkZ + z));
+  }
+  drill.closePath();
+  counterTop.holes.push(drill);
+  const counter = put(new THREE.ExtrudeGeometry(counterTop, { depth: 0.049, bevelEnabled: false }), wallStone, 0, 0.865, 0);
+  counter.rotation.x = -Math.PI / 2;
+  const stainless = standard(0xb4b0a4, 0.33, { metalness: 0.76, side: THREE.DoubleSide });
+  const sinkPoints = [], sinkIndices = [], sinkUV = [];
+  const levels = [
+    [0.452, 0.349, 0.042, 0.919], [0.421, 0.316, 0.034, 0.920],
+    [0.404, 0.303, 0.031, 0.902], [0.371, 0.265, 0.040, 0.759],
+    [0.317, 0.215, 0.040, 0.739], [0.007, 0.007, 0.003, 0.736],
+  ];
+  for (let level = 0; level < levels.length; level++) {
+    const [width, depth, radius, y] = levels[level];
+    for (let i = 0; i < 28; i++) {
+      const [x, z] = roundedContour(width, depth, radius, i);
+      sinkPoints.push(x, y, z);
+      sinkUV.push(i / 28, level / levels.length);
+      if (level > 0) {
+        const a = (level - 1) * 28 + i;
+        const b = (level - 1) * 28 + (i + 1) % 28;
+        const c = a + 28;
+        const d = b + 28;
+        sinkIndices.push(a, c, b, b, c, d);
+      }
+    }
+  }
+  const basin = new THREE.BufferGeometry();
+  basin.setAttribute('position', new THREE.Float32BufferAttribute(sinkPoints, 3));
+  basin.setAttribute('uv', new THREE.Float32BufferAttribute(sinkUV, 2));
+  basin.setIndex(sinkIndices);
+  basin.computeVertexNormals();
+  put(basin, stainless, sinkX, 0, sinkZ, kitchen, false);
+  cylinder(0.027, 0.027, 0.006, metal, sinkX, 0.744, sinkZ, kitchen, 26, false);
+  cylinder(0.020, 0.020, 0.005, stainless, sinkX, 0.748, sinkZ, kitchen, 26, false);
+  for (const [x, z] of [[0, 0], [-0.008, 0.008], [0.008, -0.008], [0.008, 0.008], [-0.008, -0.008]]) {
+    cylinder(0.0028, 0.0028, 0.001, metal, sinkX + x, 0.751, sinkZ + z, kitchen, 9, false);
+  }
+  branch([[sinkX, 0.920, 0.193], [sinkX, 1.179, 0.193], [sinkX, 1.224, 0.282], [sinkX, 1.171, 0.366]], 0.012, kitchenBrass);
+  cylinder(0.025, 0.025, 0.022, kitchenBrass, sinkX, 0.927, 0.193);
+  cylinder(0.017, 0.017, 0.079, kitchenBrass, 2.157, 0.956, 0.197);
+  box(0.056, 0.009, 0.012, kitchenBrass, 2.178, 0.995, 0.197);
+
+  const glassOlive = standard(0x59472e, 0.34, { metalness: 0.14 });
+  cylinder(0.029, 0.029, 0.148, glassOlive, 0.539, 0.99, 2.114);
+  cylinder(0.012, 0.012, 0.044, kitchenBrass, 0.539, 1.085, 2.114);
+  cylinder(0.035, 0.034, 0.154, ceramic, 0.625, 0.995, 2.155);
+  cylinder(0.025, 0.025, 0.018, cabinet, 0.625, 1.081, 2.155);
+  const board = horizontalShape(0.21, 0.29, 0.023, cabinet, 2.368, 0.929, 0.39, kitchen, 0.04);
+  board.rotation.z = 0.18;
+  cylinder(0.068, 0.058, 0.07, ceramic, 2.37, 0.973, 0.391);
+  for (const x of [2.337, 2.379, 2.403]) ellipsoid(0.022, 0.021, 0.02, sageGlass, x, 1.022, 0.388);
+  block(0.22 + westOffset[0], depth - (2.28 + westOffset[1]), 0.88 + westOffset[0], depth - (0.72 + westOffset[1]));
+  block(0.2, depth - 0.82, 0.845, depth - 0.021);
+  block(0.845, depth - 0.732, 1.492, depth - 0.114);
+  block(1.49, depth - 0.708, 2.51, depth - 0.11);
+
+  // Jedálenský stôl a stoličky
+  defaultHost = room;
+  const dining = new THREE.Group();
+  dining.position.set(1.10, 0, 2.99);
+  diningSet.add(dining);
+  const ovalTop = cylinder(0.448, 0.426, 0.055, diningWood, 0, 0.753, 0, diningChoices.oval, 64);
+  ovalTop.scale.z = 1.155;
+  cylinder(0.087, 0.167, 0.669, diningWood, 0, 0.364, 0, diningChoices.oval, 44).scale.z = 1.27;
+  cylinder(0.155, 0.205, 0.036, metal, 0, 0.021, 0, diningChoices.oval, 48).scale.z = 1.24;
+  cylinder(0.437, 0.414, 0.055, diningWood, 0, 0.753, 0, diningChoices.round, 64).scale.z = 0.98;
+  cylinder(0.104, 0.203, 0.695, consoleStone, 0, 0.374, 0, diningChoices.round, 48);
+  horizontalShape(0.92, 1.04, 0.055, diningWood, 0, 0.753, 0, diningChoices.rounded, 0.23);
+  for (const side of [-1, 1]) {
+    branch([[0, 0.05, side * 0.296], [0, 0.409, side * 0.208], [0, 0.726, side * 0.168]],
+      0.068, diningWood, diningChoices.rounded);
+  }
+
+  function diningChair(x, z, angle) {
+    const chair = new THREE.Group();
+    chair.position.set(x, 0, z);
+    chair.rotation.y = angle;
+    diningSet.add(chair);
+    horizontalShape(0.43, 0.40, 0.078, diningSeat, 0, 0.46, 0, chair, 0.067);
+    const back = rounded(0.43, 0.205, 0.087, 0.057, diningSeat, 0, 0.697, 0.174, chair);
+    back.rotation.x = 0.13;
+    for (const side of [-1, 1]) {
+      branch([[side * 0.175, 0.025, -0.17], [side * 0.148, 0.249, -0.151], [side * 0.135, 0.437, -0.134]], 0.017, diningWood, chair);
+      branch([[side * 0.178, 0.023, 0.174], [side * 0.145, 0.43, 0.134], [side * 0.16, 0.672, 0.168]], 0.017, diningWood, chair);
+    }
+  }
+  diningChair(0.436, 2.95, -Math.PI / 2 + 0.13);
+  diningChair(1.80, 2.99, Math.PI / 2 - 0.15);
+  diningChair(1.085, 3.53, 0.04);
+  cylinder(0.126, 0.099, 0.024, porcelain, 1.19, 0.79, 3.18, diningSet);
+  cylinder(0.109, 0.099, 0.011, diningSeat, 1.19, 0.806, 3.18, diningSet);
+  for (const x of [1.13, 1.18, 1.22]) ellipsoid(0.028, 0.024, 0.025, fruit, x, 0.825, 3.19 + 0.018 * Math.sin(x * 100), diningSet);
+  ellipsoid(0.087, 0.095, 0.085, ceramic, 1.03, 0.865, 2.87, diningSet);
+  cylinder(0.029, 0.045, 0.054, ceramic, 1.03, 0.95, 2.87, diningSet, 24);
+  const stems = standard(0x63543c, 0.86);
+  const eucalyptus = standard(0x6b7957, 0.83);
+  for (let i = 0; i < 8; i++) {
+    const azimuth = i * 2.3999;
+    const dx = Math.cos(azimuth) * (0.07 + (i % 3) * 0.028);
+    const dz = Math.sin(azimuth) * (0.07 + (i % 3) * 0.028);
+    const endY = 1.16 + (i % 5) * 0.038;
+    branch([[1.03, 0.95, 2.87], [1.03 + dx * 0.36, 1.09, 2.87 + dz * 0.4], [1.03 + dx, endY, 2.87 + dz]], 0.0028, stems, diningSet, false);
+    for (const t of [0.6, 0.8, 1]) {
+      const leaf = ellipsoid(0.032, 0.006, 0.019, eucalyptus, 1.03 + dx * t, 0.95 + (endY - 0.95) * t, 2.87 + dz * t, diningSet, false);
+      leaf.rotation.y = azimuth + t;
+      leaf.rotation.z = t * 0.6 - 0.21;
+    }
+  }
+
+  const amber = standard(0xc1905c, 0.36, { emissive: 0xcb8648, emissiveIntensity: 0.11, metalness: 0.36, side: THREE.DoubleSide });
+  const ivory = standard(0xf1e2ca, 0.50, { emissive: 0xd2aa80, emissiveIntensity: 0.12, side: THREE.DoubleSide });
+  const cane = standard(0xa78152, 0.87);
+  function shadeLathe(profile, material, group, y) {
+    const mesh = new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(r, h)), 48);
+    put(mesh, material, 1.10, y, 2.99, group, false);
+  }
+  shadeLathe([
+    [0.024, 0.124], [0.105, 0.114], [0.179, 0.087], [0.233, 0.042],
+    [0.265, -0.019], [0.266, -0.026], [0.259, -0.027], [0.228, 0.039],
+    [0.175, 0.082], [0.105, 0.109], [0.024, 0.118],
+  ], ivory, fixtures.quiet, 2.087);
+  ellipsoid(0.071, 0.044, 0.071, led, 1.10, 2.093, 2.99, fixtures.quiet, false);
+  shadeLathe([[0.028, 0.142], [0.082, 0.13], [0.174, 0.074], [0.239, -0.01], [0.254, -0.065]], amber, fixtures.atelier, 2.079);
+  shadeLathe([[0.00, 0.008], [0.093, 0.008], [0.112, -0.01], [0.11, -0.02], [0.00, -0.02]], ivory, fixtures.atelier, 2.04);
+  for (let i = 0; i < 34; i++) {
+    const angle = i * Math.PI * 2 / 34;
+    branch([[0.072, 2.222], [0.14, 2.177], [0.237, 2.074], [0.249, 2.023], [0.212, 1.973]].map(([r, y]) =>
+      [1.10 + Math.cos(angle) * r, y, 2.99 + Math.sin(angle) * r]), 0.004, cane, fixtures.botanical, false);
+  }
+  for (const [r, y] of [[0.072, 2.222], [0.14, 2.177], [0.237, 2.075], [0.249, 2.022], [0.212, 1.974]]) {
+    const ring = put(new THREE.TorusGeometry(r, 0.005, 8, 48), cane, 1.10, y, 2.99, fixtures.botanical, false);
+    ring.rotation.x = Math.PI / 2;
+  }
+  ellipsoid(0.093, 0.076, 0.093, ivory, 1.10, 2.081, 2.99, fixtures.botanical, false);
+  for (const group of Object.values(fixtures)) {
+    cylinder(0.02, 0.02, 0.078, brass, 1.10, 2.245, 2.99, group, 14, false);
+    cylinder(0.004, 0.004, 0.398, metal, 1.10, 2.462, 2.99, group, 10, false);
+    cylinder(0.072, 0.072, 0.032, ivory, 1.10, 2.675, 2.99, group, 28, false);
+  }
+  const mountingTrack = box(0.625, 0.010, 0.082, ivory, 1.94, 2.681, 3.30, ceilingHardware, false);
+  mountingTrack.rotation.y = 0.14;
+  const diningLamp = new THREE.PointLight(0xffd2a1, 7.2, 4.8, 2);
+  diningLamp.position.set(1.10, 1.96, 2.99);
+  pendantRig.add(diningLamp);
+  diningLamp.name = 'Svietidlo nad stolom';
+  diningLamp.userData.fixture = { id: 'lamp-dining', zone: 'kitchen' };
+  lamp(diningLamp);
+
+  // Textílie a obývacia časť
+  let randomSeed = 0x94cade;
+  function random() {
+    randomSeed = (Math.imul(1664525, randomSeed) + 1013904223) >>> 0;
+    return randomSeed / 4294967296;
+  }
+  const weave = document.createElement('canvas');
+  weave.width = weave.height = 256;
+  const weaveCtx = weave.getContext('2d');
+  const pixels = weaveCtx.createImageData(256, 256);
+  for (let j = 0; j < 256; j++) {
+    for (let i = 0; i < 256; i++) {
+      const address = (j * 256 + i) * 4;
+      const shade = Math.floor(211 + 8 * Math.cos(i * Math.PI / 2) + 9 * Math.sin(j * Math.PI / 2) + random() * 27);
+      pixels.data.set([shade, shade, shade, 255], address);
+    }
+  }
+  weaveCtx.putImageData(pixels, 0, 0);
+  const weaveTexture = new THREE.CanvasTexture(weave);
+  weaveTexture.colorSpace = THREE.SRGBColorSpace;
+  weaveTexture.wrapS = weaveTexture.wrapT = THREE.RepeatWrapping;
+  const rugMap = weaveTexture.clone();
+  rugMap.repeat.set(5, 5);
+  rugMap.needsUpdate = true;
+  const rug = standard(0xb8ab94, 0.98, { map: rugMap, bumpMap: rugMap, bumpScale: 0.012 });
+  const rugBorder = standard(0x9a8b74, 0.92);
+  const rustThread = standard(0x9d6d50, 0.95, { map: rugMap });
+  const greenThread = standard(0x867a59, 0.97, { map: rugMap });
+  for (const inset of [-1.12, -1.04, 1.04, 1.12]) {
+    box(0.025, 0.0015, 2.36, rustThread, 1.65 + inset, 0.0193, 4.993, designObjects.atelier, false);
+    box(2.36, 0.0015, 0.025, rustThread, 1.65, 0.0193, 4.993 + inset, designObjects.atelier, false);
+  }
+  for (const inset of [-1.04, -0.88, -0.72, -0.56, 0.56, 0.72, 0.88, 1.04]) {
+    box(2.41, 0.0015, 0.047, greenThread, 1.65, 0.0193, 4.993 + inset, designObjects.botanical, false);
+  }
+  box(2.53, 0.010, 2.5, rugBorder, 1.65, 0.008, 4.993, coffeeModel, false);
+  box(2.49, 0.014, 2.46, rug, 1.65, 0.012, 4.993, coffeeModel, false);
+  if (!fabric.map) {
+    fabric.map = weaveTexture;
+    fabric.needsUpdate = true;
+  }
+
+  const sofaBase = fabric.clone();
+  const piping = standard(0xcfc4b2, 0.87, { map: weaveTexture });
+  const throwMat = standard(0x77785f, 0.99, { map: weaveTexture, side: THREE.DoubleSide });
+
+  // Broad radii, depressed seat centres and gently uneven edges soften the upholstered forms.
+  function softCushion(size, radius, material, x, y, z, group, depression = 0, phase = 0) {
+    function makeCushion(segments) {
+      const half = size.map(value => value / 2);
+      const geometry = new THREE.BoxGeometry(...size, ...segments);
+      const position = geometry.attributes.position;
+      const point = new THREE.Vector3();
+      const core = new THREE.Vector3();
+      for (let i = 0; i < position.count; i++) {
+        point.fromBufferAttribute(position, i);
+        for (let axis = 0; axis < 3; axis++) {
+          const h = half[axis];
+          point.setComponent(axis, Math.sin(0.5 * Math.PI * point.getComponent(axis) / h) * h);
+          core.setComponent(axis, THREE.MathUtils.clamp(point.getComponent(axis), radius - h, h - radius));
+        }
+        point.sub(core).normalize().multiplyScalar(radius).add(core);
+        const u = point.x / half[0];
+        const v = point.z / half[2];
+        const domain = Math.max(0, 1 - u * u) * Math.max(0, 1 - v * v);
+        const pad = point.y / half[1];
+        const wrinkles = 0.0027 * Math.sin(u * 9 + v * 21 + phase) * Math.sin(v * 4 + phase);
+        point.y += pad * (wrinkles - depression * domain * Math.max(0, pad));
+        position.setXYZ(i, point.x, point.y, point.z);
+      }
+      geometry.computeVertexNormals();
+      const normals = geometry.attributes.normal;
+      const shared = new Map();
+      const normal = new THREE.Vector3();
+      const keyFor = i => [position.getX(i), position.getY(i), position.getZ(i)]
+        .map(value => Math.round(value * 10000)).join('/');
+      for (let i = 0; i < position.count; i++) {
+        const key = keyFor(i);
+        if (!shared.has(key)) shared.set(key, new THREE.Vector3());
+        shared.get(key).add(normal.fromBufferAttribute(normals, i));
+      }
+      for (let i = 0; i < position.count; i++) {
+        normal.copy(shared.get(keyFor(i))).normalize();
+        normals.setXYZ(i, normal.x, normal.y, normal.z);
+      }
+      return geometry;
+    }
+    return put(makeCushion([14, 10, 16]), material, x, y, z, group, true, makeCushion([6, 4, 7]));
+  }
+
+  function welt(x, y, z, width, length, group) {
+    const path = [];
+    for (let segment = 0; segment < 48; segment++) {
+      const azimuth = segment * Math.PI / 24;
+      const c = Math.cos(azimuth);
+      const s = Math.sin(azimuth);
+      path.push(new THREE.Vector3(x + Math.sign(c) * Math.abs(c) ** 0.25 * width / 2,
+        y + 0.002 * Math.sin(azimuth * 3), z + Math.sign(s) * Math.abs(s) ** 0.25 * length / 2));
+    }
+    const curve = new THREE.CatmullRomCurve3(path, true);
+    put(new THREE.TubeGeometry(curve, 48, 0.0018, 5, true), piping, 0, 0, 0, group, false, false);
+  }
+
+  function drapedThrow(front, startZ, group) {
+    function throwGeometry(columns, rows) {
+      const geom = new THREE.PlaneGeometry(1, 1, columns, rows);
+      const pos = geom.attributes.position;
+      for (let j = 0; j <= rows; j++) for (let i = 0; i <= columns; i++) {
+        const t = i / columns;
+        const u = j / rows;
+        const fold = Math.max(0, t - 0.78) / 0.22;
+        pos.setXYZ(j * (columns + 1) + i, 0.56 + Math.min(t / 0.78, 1) * (front - 0.56) + fold * 0.012,
+          0.515 - fold * 0.20 + 0.010 * Math.sin(u * 28 + t * 7),
+          startZ + u * 0.38 + Math.sin(t * 6 + u * 3) * 0.020);
+      }
+      geom.computeVertexNormals();
+      return geom;
+    }
+    put(throwGeometry(36, 18), throwMat, 0, 0, 0, group, false, throwGeometry(16, 10));
+  }
+
+  function buildSofa(model, group) {
+    const ordinary = model !== 'lounge';
+    const chaise = model === 'sectional';
+    const length = ordinary ? 2.35 : 1.99;
+    const depth = ordinary ? 1.035 : 1.11;
+    const midZ = ordinary ? 4.985 : 5.00;
+    const baseX = ordinary ? 0.64 : 0.702;
+    softCushion([depth, 0.27, length], 0.103, sofaBase, baseX, 0.221, midZ, group, 0, 0.4);
+    if (chaise) softCushion([1.178, 0.255, 0.757], 0.102, sofaBase, 0.778, 0.221, 5.72, group, 0, 1.6);
+    const backLength = ordinary ? 2.31 : 1.52;
+    const backZ = ordinary ? midZ : 4.80;
+    const back = softCushion([0.272, ordinary ? 0.47 : 0.37, backLength], 0.106, fabric,
+      ordinary ? 0.245 : 0.291, 0.50, backZ, group, 0, 0.7);
+    back.rotation.z = -0.10;
+    const centres = ordinary ? [4.271, 4.988, 5.707] : [4.65, 5.45];
+    for (const [index, z] of centres.entries()) {
+      const longSeat = chaise && index === centres.length - 1;
+      const sizeX = longSeat ? 0.996 : ordinary ? 0.752 : 0.835;
+      const centerX = longSeat ? 0.858 : ordinary ? 0.744 : 0.799;
+      const sizeZ = ordinary ? 0.703 : 0.756;
+      softCushion([sizeX, 0.167, sizeZ], 0.073, fabric, centerX, 0.429, z, group, 0.019, z);
+      welt(centerX, 0.416, z, sizeX - 0.006, sizeZ - 0.007, group);
+      if (ordinary || index === 0) {
+        const pillow = softCushion([0.211, ordinary ? 0.376 : 0.325, sizeZ - 0.039], 0.096,
+          fabric, 0.405, 0.605, z - 0.012, group, 0.002, z * 1.12);
+        pillow.rotation.z = -0.213 + index * 0.024;
+      }
+    }
+    const arm = (z, high) => softCushion([ordinary ? 0.81 : 0.99, high, 0.19], 0.084,
+      fabric, ordinary ? 0.625 : 0.676, 0.466, z, group, 0, z);
+    arm(ordinary ? 3.908 : 4.091, ordinary ? 0.266 : 0.33);
+    if (model === 'linear') arm(6.059, 0.266);
+    const pillows = ordinary ? [[4.231, cream, 0.107], [4.649, oat, -0.17], [5.77, cream, 0.22]]
+      : [[4.37, cream, 0.18], [4.76, olive, -0.24]];
+    for (const [z, cover, rotation] of pillows) {
+      const pillow = softCushion([0.156, 0.368, 0.40], 0.073, cover, 0.536, 0.672, z, group, -0.014, z);
+      pillow.rotation.set(rotation, -0.05, -0.28);
+    }
+    for (const z of [midZ - length * 0.39, midZ + length * 0.39]) {
+      for (const x of [0.34, 0.914]) cylinder(0.026, 0.023, 0.054, metal, x, 0.053, z, group, 16, false);
+    }
+    drapedThrow(chaise ? 1.351 : ordinary ? 1.123 : 1.202, ordinary ? 5.47 : 5.28, group);
+  }
+  for (const [model, group] of Object.entries(sofaChoices)) buildSofa(model, group);
+
+  const espresso = standard(0x6a4f3b, 0.38);
+  const travertine = materials.limestone.clone();
+  travertine.roughness = 0.56;
+  cylinder(0.41, 0.385, 0.073, travertine, 2.046, 0.416, 4.664, nestingTops.quiet).scale.z = 1.22;
+  const atelierStone = (materials.marble ?? materials.limestone).clone();
+  atelierStone.color.set(0xd0aa82);
+  cylinder(0.41, 0.385, 0.073, atelierStone, 2.046, 0.416, 4.664, nestingTops.atelier).scale.z = 1.22;
+  horizontalShape(0.80, 0.965, 0.074, travertine, 2.046, 0.416, 4.664, nestingTops.botanical, 0.13).rotation.z = -0.07;
+  cylinder(0.186, 0.224, 0.36, travertine, 2.046, 0.198, 4.664, coffeeChoices.nesting).scale.z = 1.22;
+  cylinder(0.341, 0.323, 0.055, furnitureWood, 1.924, 0.321, 5.412, secondaryTable).scale.z = 0.91;
+  cylinder(0.143, 0.153, 0.298, espresso, 1.924, 0.163, 5.412, secondaryTable).scale.z = 0.91;
+
+  box(0.226, 0.026, 0.155, olive, 1.996, 0.466, 4.64, coffeeModel).rotation.y = -0.13;
+  box(0.207, 0.015, 0.148, ceramic, 1.998, 0.482, 4.642, coffeeModel).rotation.y = -0.16;
+  box(0.185, 0.015, 0.133, espresso, 2.007, 0.494, 4.637, coffeeModel).rotation.y = 0.12;
+  cylinder(0.049, 0.041, 0.067, rust, 2.092, 0.485, 4.957, coffeeModel);
+  cylinder(0.039, 0.039, 0.004, espresso, 2.092, 0.519, 4.957, coffeeModel);
+  const handle = put(new THREE.TorusGeometry(0.021, 0.005, 8, 22), rust, 2.147, 0.487, 4.957, coffeeModel);
+  handle.rotation.y = 0.1;
+  const plate = put(new THREE.LatheGeometry([
+    new THREE.Vector2(0, 0), new THREE.Vector2(0.058, 0), new THREE.Vector2(0.10, 0.018),
+    new THREE.Vector2(0.116, 0.04), new THREE.Vector2(0.110, 0.044), new THREE.Vector2(0.094, 0.022),
+    new THREE.Vector2(0.053, 0.009), new THREE.Vector2(0, 0.009),
+  ], 40), metal, 1.92, 0.35, 5.42, secondaryTable);
+  plate.scale.z = 0.9;
+
+  const ovalCoffee = cylinder(0.392, 0.371, 0.062, furnitureWood, 2.016, 0.421, 4.82, coffeeChoices.oval, 64);
+  ovalCoffee.scale.z = 1.235;
+  for (const side of [-1, 1]) {
+    const x = 2.016 + side * 0.097;
+    branch([[x, 0.03, 4.82 + side * 0.254], [x, 0.22, 4.82 + side * 0.17], [x, 0.397, 4.82 + side * 0.12]],
+      0.054, furnitureWood, coffeeChoices.oval);
+  }
+  horizontalShape(0.748, 0.852, 0.093, travertine, 2.016, 0.405, 4.824, coffeeChoices.stone, 0.14);
+  horizontalShape(0.358, 0.487, 0.358, travertine, 2.016, 0.177, 4.824, coffeeChoices.stone, 0.093);
+
+  const curtains = standard(0xd9c9ad, 0.91, { map: weaveTexture, side: THREE.DoubleSide });
+  function curtain(x, width, z, height, phases) {
+    function curtainGeometry(columns, rows) {
+      const geom = new THREE.PlaneGeometry(1, 1, columns, rows);
+      const p = geom.getAttribute('position');
+      for (let j = 0; j <= rows; j++) {
+        for (let i = 0; i <= columns; i++) {
+          const t = i / columns;
+          const v = j / rows;
+          p.setXYZ(
+            j * (columns + 1) + i,
+            x + t * width + Math.sin(v * 4 + phases) * 0.025 * v,
+            2.52 - v * height + 0.013 * Math.sin(t * 30) * v ** 6,
+            z + (0.031 + 0.027 * v) * Math.sin(t * 41 + phases + v * 0.8),
+          );
+        }
+      }
+      geom.computeVertexNormals();
+      return geom;
+    }
+    put(curtainGeometry(48, 20), curtains, 0, 0, 0, wallDecor, false, curtainGeometry(36, 7));
+  }
+  curtain(0.654, 0.465, 0.145, 2.473, 0);
+  curtain(3.074, 0.465, 0.145, 2.473, 1.6);
+  const rail = cylinder(0.011, 0.011, 2.94, brass, 2.106, 2.547, 0.145, wallDecor, 14, false);
+  rail.rotation.z = Math.PI / 2;
+
+  // Umelecké predmety a úložný priestor
+  function artTexture(design, variant) {
+    const print = document.createElement('canvas');
+    print.width = 384;
+    print.height = 480;
+    const ctx = print.getContext('2d');
+    ctx.scale(0.8, 0.8);
+    ctx.fillStyle = design === 'atelier' ? '#d8c2a9' : '#e7decd';
+    ctx.fillRect(0, 0, 480, 600);
+    if (design === 'botanical') {
+      ctx.strokeStyle = '#525f43';
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(236, 522);
+      ctx.bezierCurveTo(145, 418, 285, 257, 232, 118);
+      ctx.stroke();
+      for (let leaf = 0; leaf < 9; leaf++) {
+        const sign = leaf % 2 === 0 ? 1 : -1;
+        ctx.fillStyle = ['#788363', '#4c6652', '#8a906d'][leaf % 3];
+        ctx.beginPath();
+        ctx.ellipse(248 + sign * (57 - leaf * 3) + variant * 22, 414 - leaf * 29,
+          25 + leaf * 2.8, 50 - leaf * 2.8, sign * 0.86, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else {
+      const colors = design === 'quiet'
+        ? ['#9c8b70', '#cab99c', '#b2a48a', '#d1bc9e']
+        : ['#683b33', '#a75436', '#c09657', '#2e392d'];
+      const shapes = variant
+        ? [[240, 272, 147, 161, 0.4], [275, 414, 120, 72, 0.13], [153, 201, 71, 135, 0.24]]
+        : [[199, 307, 124, 180, -0.45], [302, 349, 100, 146, 0.58], [267, 214, 138, 78, -0.42], [179, 373, 55, 96, 0.42]];
+      shapes.forEach(([x, y, width, height, angle], i) => {
+        ctx.beginPath();
+        ctx.ellipse(x, y, width, height, angle, 0, Math.PI * 2);
+        ctx.fillStyle = colors[i];
+        ctx.fill();
+      });
+      ctx.strokeStyle = '#eee0c5';
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(116, 410);
+      ctx.bezierCurveTo(285, 100, 288, 150, 367, 396);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 12000; i++) {
+      ctx.fillStyle = random() < 0.5 ? 'rgba(32,18,4,.04)' : 'rgba(255,250,229,.10)';
+      ctx.fillRect(random() * 480, random() * 600, 1 + random() * 2, 1 + random() * 2);
+    }
+    const map = new THREE.CanvasTexture(print);
+    map.colorSpace = THREE.SRGBColorSpace;
+    return map;
+  }
+
+  function printArt(x, y, z, width, height, variant, zone = 'living') {
+    box(0.046, height + 0.045, width + 0.045, zone === 'kitchen' ? kitchenFrame : frame, x - 0.019, y, z, wallDecor);
+    box(0.008, height + 0.013, width + 0.013, ceramic, x + 0.008, y, z, wallDecor, false);
+    const maps = Object.fromEntries(Object.keys(designObjects).map(design => [design, artTexture(design, variant)]));
+    const material = standard(0xffffff, 0.89, { map: maps.quiet });
+    const mesh = put(new THREE.PlaneGeometry(width, height), material, x + 0.013, y, z, wallDecor, false);
+    mesh.rotation.y = Math.PI / 2;
+    artMaterials.push({ material, maps, zone });
+  }
+  printArt(0.034, 1.53, 0.82, 0.71, 0.86, false);
+  printArt(0.034, 1.47, 1.63, 0.52, 0.66, true);
+  printArt(0.034, 1.58, 2.11, 0.34, 0.44, true, 'kitchen');
+
+  // Dubové obloženie, vápencová lavička a otvorená čierna nika.
+  const recess = standard(0x1d1b17, 0.83);
+  const join = standard(0x574334, 0.66);
+  box(0.037, 2.43, 1.699, join, 4.468, 1.338, 2.361, mediaWall);
+  for (const [before, after] of [[1.519, 1.607], [1.922, 2.207], [2.213, 2.530], [2.536, 2.854], [2.860, 3.198]]) {
+    box(0.047, 2.432, after - before, panelWood, 4.448, 1.338, (before + after) / 2, mediaWall);
+  }
+  box(0.046, 0.488, 0.306, panelWood, 4.446, 2.311, 1.765, mediaWall);
+  box(0.046, 0.401, 0.306, panelWood, 4.446, 0.329, 1.765, mediaWall);
+  box(0.236, 0.322, 1.681, recess, 4.325, 0.239, 2.361);
+  box(0.372, 0.058, 1.694, consoleStone, 4.272, 0.445, 2.361);
+  box(0.352, 0.039, 1.687, consoleStone, 4.281, 0.122, 2.361);
+  for (const z of [1.815, 2.361, 2.907]) {
+    box(0.025, 0.251, 0.531, panelWood, 4.105, 0.281, z);
+    box(0.004, 0.014, 0.102, recess, 4.090, 0.381, z, room, false);
+  }
+  box(0.019, 1.548, 0.290, recess, 4.431, 1.282, 1.763, mediaWall);
+  for (const z of [1.617, 1.910]) box(0.194, 1.548, 0.019, recess, 4.336, 1.282, z, mediaWall);
+  for (const y of [0.516, 1.253, 2.043]) box(0.193, 0.025, 0.309, recess, 4.337, y, 1.764, mediaWall);
+  box(0.013, 0.007, 0.272, led, 4.289, 2.026, 1.763, mediaWall, false);
+  box(0.013, 0.006, 0.270, led, 4.288, 1.235, 1.764, mediaWall, false);
+  cylinder(0.041, 0.056, 0.145, ceramic, 4.33, 0.602, 1.760, mediaWall);
+  cylinder(0.036, 0.036, 0.008, recess, 4.33, 0.677, 1.760, mediaWall, 26, false);
+  ellipsoid(0.038, 0.058, 0.048, cream, 4.35, 1.322, 1.739, mediaWall);
+  ellipsoid(0.032, 0.04, 0.057, ceramic, 4.32, 1.303, 1.824, mediaWall);
+  box(0.034, 0.262, 0.362, metal, 4.421, 1.383, 2.538, mediaWall);
+  box(0.029, 0.608, 1.084, metal, 4.397, 1.385, 2.538, mediaWall);
+  box(0.008, 0.587, 1.062, screen, 4.378, 1.389, 2.538, mediaWall);
+  box(0.004, 0.006, 0.009, led, 4.373, 1.088, 2.589, mediaWall, false);
+  box(0.073, 0.044, 0.617, metal, 4.267, 0.498, 2.538, room, false);
+  block(4.08, 1.52, 4.49, 3.22);
+
+  const terracotta = standard(0x82644a, 0.78);
+  const soil = standard(0x332a20, 0.94);
+  const greens = [standard(0x475139, 0.79), standard(0x687658, 0.81), standard(0x3c543d, 0.75)];
+  function pottedTree(x, z, scale) {
+    const plant = new THREE.Group();
+    plant.position.set(x, 0, z);
+    plant.scale.setScalar(scale);
+    room.add(plant);
+    const potProfile = [[0, 0], [0.116, 0], [0.176, 0.12], [0.177, 0.29], [0.165, 0.30], [0.155, 0.278], [0.151, 0.22], [0, 0.22]];
+    put(new THREE.LatheGeometry(potProfile.map(([r, h]) => new THREE.Vector2(r, h)), 44), terracotta, 0, 0.009, 0, plant);
+    cylinder(0.151, 0.151, 0.016, soil, 0, 0.267, 0, plant, 28, false);
+    branch([[0, 0.27, 0], [-0.035, 0.55, 0.013], [0.012, 0.83, 0.014], [-0.02, 1.17, 0.028], [0.015, 1.43, 0.056]], 0.014, stems, plant);
+    for (let i = 0; i < 18; i++) {
+      const angle = i * 2.3999;
+      const radius = 0.14 + (i % 4) * 0.051;
+      const y = 0.70 + i * 0.042;
+      const x = Math.sin(angle) * radius;
+      const z = Math.cos(angle) * radius;
+      branch([[0, y - 0.062, 0.012], [x * 0.48, y - 0.003, z * 0.48], [x, y + 0.066, z]], 0.005, stems, plant, false);
+      const leaf = ellipsoid(0.064 + (i % 4) * 0.012, 0.018, 0.041, greens[i % greens.length], x, y + 0.1, z, plant, false);
+      leaf.rotation.set((i % 4) * 0.14, angle + 0.24, i % 3 * 0.3 - 0.35);
+      const leafTip = ellipsoid(0.043, 0.014, 0.027, greens[(i + 1) % greens.length], x * 1.32, y + 0.12, z * 1.23, plant, false);
+      leafTip.rotation.set(0.18, angle + 0.54, 0.32);
+    }
+    block(x - 0.16 * scale, z - 0.16 * scale, x + 0.16 * scale, z + 0.16 * scale);
+  }
+  pottedTree(2.78, 0.29, 0.91);
+  pottedTree(3.934, 1.51, 0.85);
+
+  const shade = standard(0xe4c9a3, 0.6, { side: THREE.DoubleSide, emissive: 0x8c5638, emissiveIntensity: 0.21 });
+  cylinder(0.123, 0.13, 0.024, metal, 3.10, 0.024, 1.20);
+  cylinder(0.013, 0.017, 1.255, brass, 3.10, 0.65, 1.20);
+  const shadeShape = [[0.123, 0.014], [0.162, -0.203], [0.154, -0.207], [0.117, 0.014]];
+  put(new THREE.LatheGeometry(shadeShape.map(([r, h]) => new THREE.Vector2(r, h)), 44), shade, 3.10, 1.463, 1.20, room, false);
+  ellipsoid(0.042, 0.068, 0.042, led, 3.10, 1.35, 1.20, room, false);
+  const sofaLight = new THREE.PointLight(0xffc386, 5.1, 3.0, 2);
+  sofaLight.position.set(3.10, 1.22, 1.20);
+  room.add(sofaLight);
+  sofaLight.name = 'Lampa pri sedačke';
+  sofaLight.userData.fixture = { id: 'lamp-sofa', zone: 'living' };
+  lamp(sofaLight);
+  block(2.97, 1.07, 3.23, 1.33);
+
+  for (const [x, z] of [[2.63, 2.81], [2.91, 4.22]]) {
+    cylinder(0.071, 0.075, 0.025, ceramic, x, 2.682, z, room, 28, false);
+    cylinder(0.063, 0.063, 0.018, metal, x, 2.668, z, room, 28, false);
+    cylinder(0.037, 0.037, 0.007, led, x, 2.655, z, room, 28, false);
+  }
+  const variants = {
+    quiet: {
+      cabinet: 'oak', furniture: 'oak', surface: 'limestone',
+      layout: { sofa: 'wall', dining: 'alcove', coffee: 'center' },
+      models: { sofa: 'sectional', dining: 'oval', coffee: 'nesting' },
+      colors: {
+        fabric: 0xf7eee1, sofaBase: 0xede2d1, piping: 0xddd1bf, cream: 0xf4e7d2,
+        rust: 0xa78a74, olive: 0xa1987c, oat: 0xbca892, rug: 0xd1beab, rugBorder: 0xaf9d87,
+        curtains: 0xe4d5bf, frame: 0x9b7e60, terracotta: 0xc5ad94,
+        brass: 0xaa9b83, throwMat: 0xaa9b82, shade: 0xe8d6bd,
+      },
+    },
+    atelier: {
+      cabinet: 'walnut', furniture: 'walnut', surface: 'marble',
+      layout: { sofa: 'window', dining: 'across', coffee: 'offset' },
+      models: { sofa: 'linear', dining: 'rounded', coffee: 'stone' },
+      colors: {
+        fabric: 0xf0e3ca, sofaBase: 0xe6d5b9, piping: 0xd6c2a1, cream: 0xf0dcbc,
+        rust: 0xad5938, olive: 0x846a48, oat: 0x9e6848, rug: 0xbb997a, rugBorder: 0x795442,
+        curtains: 0xcaad83, frame: 0x4c3121, terracotta: 0x865944,
+        brass: 0xb5915b, throwMat: 0x8d5841, shade: 0xd3aa78,
+      },
+    },
+    botanical: {
+      cabinet: 'paint', furniture: 'oak', surface: 'limestone',
+      layout: { sofa: 'open', dining: 'social', coffee: 'compact' },
+      models: { sofa: 'lounge', dining: 'round', coffee: 'oval' },
+      colors: {
+        fabric: 0xd8d5b8, sofaBase: 0xcdc7a7, piping: 0xc0bb9b, cream: 0xe9dfc0,
+        rust: 0xbd9171, olive: 0x697f56, oat: 0x9d9b77, rug: 0xc8ac80, rugBorder: 0xa58b60,
+        curtains: 0xc6c5a6, frame: 0x88795d, terracotta: 0x8e7754,
+        brass: 0x847251, throwMat: 0x6f7a54, shade: 0xd4c59e,
+      },
+    },
+  };
+  const tinted = {
+    fabric, sofaBase, piping, cream, rust, olive, oat, rug, rugBorder,
+    curtains, frame, terracotta, brass, throwMat, shade,
+  };
+  const paleWood = materials.oakVeneer ?? materials.walnut;
+  const finishFrom = {
+    oak: paleWood,
+    walnut: materials.walnut,
+    limestone: materials.limestone,
+    marble: materials.marble ?? materials.limestone,
+  };
+
+  function applyFinish(target, source, color) {
+    const mapsChanged = ['map', 'normalMap', 'roughnessMap'].some(key =>
+      Boolean(target[key]) !== Boolean(source?.[key]));
+    target.map = source?.map ?? null;
+    target.normalMap = source?.normalMap ?? null;
+    target.roughnessMap = source?.roughnessMap ?? null;
+    target.roughness = source?.roughness ?? 0.76;
+    if (source?.normalScale) target.normalScale.copy(source.normalScale);
+    target.color.set(color);
+    if (mapsChanged) target.needsUpdate = true;
+  }
+
+  const furniture = {
+    sofa: {
+      label: 'Sedačka', model: sofaModel, origin: [0.65, 4.99], scale: [0.84, 0.87],
+      choices: sofaChoices, slots: 2,
+      models: {
+        sectional: { label: 'Mäkká rohová sedačka', bounds: [[0.086, 3.77, 1.19, 6.20], [1.16, 5.33, 1.39, 6.17]], dimensions: [2.04, 1.07, 0.90] },
+        linear: { label: 'Rovná trojmiestna', bounds: [[0.086, 3.77, 1.171, 6.20]], dimensions: [2.04, 0.89, 0.90] },
+        lounge: { label: 'Oblá leňoška', bounds: [[0.135, 3.997, 1.259, 6.004]], dimensions: [1.74, 0.93, 0.90] },
+      },
+      options: { wall: 'Pri stene', window: 'Pri okne', open: 'Voľne v priestore' },
+      layouts: {
+        wall: [0.63, 1.30, 0],
+        window: [1.47, 0.70, -Math.PI / 2],
+        open: [1.50, 1.974, Math.PI / 2],
+      },
+    },
+    dining: {
+      label: 'Jedálenský stôl', model: diningSet, origin: [1.10, 2.99], scale: [0.80, 0.82],
+      choices: diningChoices, slots: 4,
+      chairs: [[0.2, 2.714, 0.672, 3.186], [1.56, 2.75, 2.04, 3.23], [0.855, 3.302, 1.315, 3.758]],
+      models: {
+        oval: { label: 'Oválny s centrálnou nohou', bounds: [[0.652, 2.471, 1.548, 3.509]], dimensions: [0.72, 0.85, 0.78] },
+        round: { label: 'Okrúhly s kamenným podstavcom', bounds: [[0.663, 2.561, 1.537, 3.419]], dimensions: [0.70, 0.70, 0.78] },
+        rounded: { label: 'Obdĺžnik so zaoblenými rohmi', bounds: [[0.637, 2.467, 1.564, 3.514]], dimensions: [0.74, 0.85, 0.78] },
+      },
+      options: { alcove: 'Pri stene', across: 'Otočený o 90°', social: 'Posunutý do priestoru' },
+      layouts: {
+        alcove: [1.80, 3.27, 0],
+        across: [2.04, 3.34, Math.PI / 2],
+        social: [2.08, 3.29, Math.PI],
+      },
+    },
+    coffee: {
+      label: 'Konferenčné stolíky', model: coffeeModel, origin: [2.05, 4.99], scale: [0.81, 0.79],
+      choices: coffeeChoices, slots: 2,
+      models: {
+        nesting: { label: 'Dvojica zasúvacích stolíkov', bounds: [[1.634, 4.16, 2.456, 5.17], [1.576, 5.101, 2.271, 5.723]], dimensions: [0.71, 1.23, 0.45] },
+        oval: { label: 'Oválny drevený stolík', bounds: [[1.622, 4.333, 2.410, 5.307]], dimensions: [0.64, 0.77, 0.45] },
+        stone: { label: 'Vápencový stolík', bounds: [[1.639, 4.396, 2.393, 5.252]], dimensions: [0.61, 0.68, 0.45] },
+      },
+      options: { center: 'V strede zóny', offset: 'Ďalej od sedačky', compact: 'Bližšie k sebe' },
+      layouts: {
+        wall: [1.84, 1.49, 0],
+        window: [1.49, 1.78, -Math.PI / 2],
+        open: [1.49, 0.90, Math.PI / 2],
+      },
+    },
+  };
+  const current = { ...variants.quiet.layout };
+  const currentModels = { ...variants.quiet.models };
+
+  function transformBounds(bounds, origin, [x, z, angle], result, [scaleX, scaleZ] = [1, 1]) {
+    const [x0, z0, x1, z1] = bounds;
+    const c = Math.cos(angle), s = Math.sin(angle);
+    let minX = Infinity, minZ = Infinity, maxX = -Infinity, maxZ = -Infinity;
+    for (const cornerX of [(x0 - origin[0]) * scaleX, (x1 - origin[0]) * scaleX]) {
+      for (const cornerZ of [(z0 - origin[1]) * scaleZ, (z1 - origin[1]) * scaleZ]) {
+        const worldX = x + c * cornerX + s * cornerZ;
+        const worldZ = z - s * cornerX + c * cornerZ;
+        minX = Math.min(minX, worldX);
+        maxX = Math.max(maxX, worldX);
+        minZ = Math.min(minZ, worldZ);
+        maxZ = Math.max(maxZ, worldZ);
+      }
+    }
+    result[0] = minX;
+    result[1] = minZ;
+    result[2] = maxX;
+    result[3] = maxZ;
+    return result;
+  }
+
+  const nesting = { dx: -0.04, dz: -0.33 };
+  function currentBounds(id) {
+    const piece = furniture[id];
+    const bounds = [...piece.models[currentModels[id]].bounds];
+    if (id === 'coffee' && current.coffee === 'compact' && currentModels.coffee === 'nesting') {
+      bounds[1] = bounds[1].map((value, axis) => value + (axis % 2 === 0 ? nesting.dx : nesting.dz));
+    }
+    return bounds;
+  }
+
+  function getFurniture() {
+    return Object.entries(furniture).map(([id, piece]) => {
+      const model = currentModels[id];
+      const bounds = currentBounds(id);
+      const footprint = bounds.reduce(([x0, z0, x1, z1], [a, b, c, d]) =>
+        [Math.min(x0, a), Math.min(z0, b), Math.max(x1, c), Math.max(z1, d)]);
+      const compact = id === 'coffee' && current.coffee === 'compact' && model === 'nesting';
+      const design = activeDesign[id === 'dining' ? 'kitchen' : 'living'];
+      return {
+        id, label: piece.label, current: current[id], defaultPosition: variants[activeDesign.living].layout[id],
+        model, defaultModel: variants[design].models[id],
+        models: Object.entries(piece.models).map(([id, option]) => ({ id, label: option.label })),
+        options: Object.entries(piece.options).map(([key, label]) => ({
+          id: key, label: id === 'coffee' && key === 'compact' && model !== 'nesting' ? 'Bližšie k sedačke' : label,
+        })),
+        dimensions: compact ? [0.75, 0.97, 0.45] : [...piece.models[model].dimensions],
+        footprint: transformBounds(footprint, piece.origin, piece.transform, [], piece.scale),
+      };
+    });
+  }
+
+  function positionFurniture(id) {
+    const piece = furniture[id];
+    const model = currentModels[id];
+    const layout = piece.layouts[id === 'coffee' ? current.sofa : current[id]];
+    const [x, z, angle] = layout;
+    const compact = id === 'coffee' && current.coffee === 'compact';
+    let offset = 0;
+    if (id === 'coffee' && current.coffee === 'offset') offset = 0.18;
+    if (compact && model !== 'nesting') offset = -0.08;
+    piece.transform = [x + Math.cos(angle) * offset, z - Math.sin(angle) * offset, angle];
+    piece.pivot.position.set(piece.transform[0], 0, piece.transform[1]);
+    piece.pivot.rotation.y = angle;
+    for (const [key, choice] of Object.entries(piece.choices)) choice.visible = key === model;
+    const bounds = [...currentBounds(id), ...(piece.chairs ?? [])];
+    for (let index = 0; index < piece.slots; index++) {
+      const box = bounds[index] ?? [piece.origin[0], piece.origin[1], piece.origin[0], piece.origin[1]];
+      transformBounds(box, piece.origin, piece.transform, piece.collisions[index], piece.scale);
+    }
+    if (id === 'coffee') {
+      secondaryTable.visible = model === 'nesting';
+      secondaryTable.position.set(compact ? nesting.dx : 0, 0, compact ? nesting.dz : 0);
+    }
+    if (id === 'dining') pendantRig.position.set(x - piece.origin[0], 0, z - piece.origin[1]);
+  }
+
+  function setFurnitureModel(id, model) {
+    const piece = furniture[id];
+    if (!Object.hasOwn(furniture, id) || !Object.hasOwn(piece.models, model)) return false;
+    if (currentModels[id] === model) return true;
+    currentModels[id] = model;
+    positionFurniture(id);
+    invalidate?.();
+    return true;
+  }
+
+  function setFurniture(id, position) {
+    const piece = furniture[id];
+    if (!Object.hasOwn(furniture, id) || !Object.hasOwn(piece.options, position)) return false;
+    current[id] = position;
+    positionFurniture(id);
+    if (id === 'sofa') positionFurniture('coffee');
+    invalidate?.();
+    return true;
+  }
+
+  const doors = [...movingDoors.values()];
+  function getCabinets() {
+    return doors.map(({ id, label, open }) => ({ id, label, open }));
+  }
+
+  function setDoorAngle(door, angle) {
+    door.pivot.rotation.y = angle;
+    if (door.collision) {
+      const [x0, z0, x1, z1] = transformBounds(door.bounds, [0, 0], [door.hingeX, door.hingeZ, angle], []);
+      door.collision[0] = x0;
+      door.collision[1] = depth - z1;
+      door.collision[2] = x1;
+      door.collision[3] = depth - z0;
+    }
+  }
+
+  function toggleCabinet(id) {
+    const door = movingDoors.get(id);
+    if (!door) return false;
+    door.open = !door.open;
+    const from = door.pivot.rotation.y;
+    const target = door.open ? door.angle : 0;
+    const animation = ++door.animation;
+    if (typeof requestAnimationFrame === 'function' && invalidate) {
+      const start = performance.now();
+      function move(now) {
+        if (animation !== door.animation) return;
+        const progress = Math.min(Math.max((now - start) / 290, 0), 1);
+        const smooth = progress * progress * (3 - 2 * progress);
+        setDoorAngle(door, from + (target - from) * smooth);
+        invalidate();
+        if (progress < 1) requestAnimationFrame(move);
+      }
+      requestAnimationFrame(move);
+    } else {
+      setDoorAngle(door, target);
+      invalidate?.();
+    }
+    return door.open;
+  }
+
+  batchFurniture(THREE, room);
+  batchFurniture(THREE, kitchen);
+  batchFurniture(THREE, wallDecor);
+  batchFurniture(THREE, mediaWall);
+  for (const group of Object.values(designObjects)) batchFurniture(THREE, group);
+  for (const group of Object.values(fixtures)) {
+    batchFurniture(THREE, group);
+    pendantRig.add(group);
+  }
+  batchFurniture(THREE, secondaryTable);
+  for (const [id, piece] of Object.entries(furniture)) {
+    // Keep independently moved meshes outside the main material batches.
+    batchFurniture(THREE, piece.model);
+    for (const choice of Object.values(piece.choices)) {
+      batchFurniture(THREE, choice);
+      (id === 'dining' ? dining : piece.model).add(choice);
+    }
+    if (id === 'coffee') {
+      coffeeModel.add(...Object.values(designObjects), secondaryTable);
+      coffeeChoices.nesting.add(...Object.values(nestingTops));
+    }
+    piece.collisions = Array.from({ length: piece.slots }, () => block(0, 0, 0, 0) ?? [0, 0, 0, 0]);
+    piece.pivot = new THREE.Group();
+    piece.pivot.name = piece.label;
+    piece.model.scale.set(piece.scale[0], 1, piece.scale[1]);
+    piece.model.position.set(-piece.origin[0] * piece.scale[0], 0, -piece.origin[1] * piece.scale[1]);
+    piece.pivot.add(piece.model);
+    room.add(piece.pivot);
+    positionFurniture(id);
+  }
+  room.add(kitchen, wallDecor, mediaWall, pendantRig, ceilingHardware);
+  for (const door of doors) {
+    batchFurniture(THREE, door.pivot);
+    setDoorAngle(door, 0);
+    door.parent.add(door.pivot);
+    door.pivot.userData.cabinetId = door.id;
+    interactive?.(door.pivot, {
+      id: door.id, label: door.label, getOpen: () => door.open, onToggle: () => toggleCabinet(door.id),
+    });
+  }
+
+  const fastMaterials = new Map();
+  const renderMeshes = [];
+  room.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    const source = mesh.material;
+    if (!fastMaterials.has(source) && (source.isMeshPhysicalMaterial || source.normalMap || source.roughnessMap || source.bumpMap)) {
+      fastMaterials.set(source, new THREE.MeshStandardMaterial({ side: source.side }));
+    }
+    const fast = fastMaterials.get(source);
+    const hasLeanGeometry = Object.hasOwn(mesh.userData, 'leanGeometry');
+    if (fast || hasLeanGeometry) {
+      renderMeshes.push({
+        mesh, source, fast, geometry: mesh.geometry,
+        lean: hasLeanGeometry ? mesh.userData.leanGeometry : mesh.geometry,
+      });
+    }
+  });
+
+  function refreshFastMaterials() {
+    for (const [source, fast] of fastMaterials) {
+      const mapChanged = Boolean(source.map) !== Boolean(fast.map);
+      fast.color.copy(source.color);
+      fast.map = source.map;
+      fast.roughness = source.roughness;
+      fast.metalness = source.metalness;
+      fast.envMapIntensity = source.envMapIntensity;
+      fast.emissive.copy(source.emissive);
+      fast.emissiveIntensity = source.emissiveIntensity;
+      if (mapChanged) fast.needsUpdate = true;
+    }
+  }
+
+  let tier = 'auto';
+  let moving = false;
+  let reduced = false;
+  function applyQuality() {
+    const lowerDetail = tier === 'lite' || tier === 'auto' && moving;
+    if (lowerDetail === reduced) return;
+    reduced = lowerDetail;
+    for (const { mesh, geometry, lean, source, fast } of renderMeshes) {
+      mesh.visible = !reduced || Boolean(lean);
+      mesh.geometry = reduced && lean ? lean : geometry;
+      mesh.material = reduced && fast ? fast : source;
+    }
+  }
+
+  const activeDesign = { kitchen: 'quiet', living: 'quiet' };
+  let overview = false;
+  function updateVisibility() {
+    wallDecor.visible = !overview;
+    mediaWall.visible = !overview;
+    pendantRig.visible = !overview;
+    ceilingHardware.visible = !overview;
+    for (const key of Object.keys(variants)) {
+      designObjects[key].visible = key === activeDesign.living;
+      nestingTops[key].visible = key === activeDesign.living;
+      fixtures[key].visible = key === activeDesign.kitchen;
+    }
+  }
+
+  function setDesign(choice, zone = 'all', options = {}) {
+    const design = Object.hasOwn(variants, choice) ? choice : 'quiet';
+    const variant = variants[design];
+    if (zone === 'all' || zone === 'kitchen') {
+      activeDesign.kitchen = design;
+      kitchenFrame.color.set(variant.colors.frame);
+      kitchenBrass.color.set(variant.colors.brass);
+      diningSeat.color.set(variant.colors.oat);
+      applyFinish(cabinet, finishFrom[variant.cabinet], variant.cabinet === 'paint' ? 0x8b9276 : 0xffffff);
+      applyFinish(diningWood, finishFrom[variant.furniture], design === 'botanical' ? 0xd2c39f : 0xffffff);
+      applyFinish(wallStone, finishFrom[variant.surface], design === 'atelier' ? 0xe4c9a3 : 0xe3d8bf);
+      wallStone.roughness = design === 'atelier' ? 0.35 : 0.49;
+    }
+    if (zone === 'all' || zone === 'living') {
+      const resetLayout = options.resetLayout ?? design !== activeDesign.living;
+      activeDesign.living = design;
+      for (const [name, color] of Object.entries(variant.colors)) tinted[name].color.set(color);
+      applyFinish(furnitureWood, finishFrom[variant.furniture], design === 'botanical' ? 0xd2c39f : 0xffffff);
+      applyFinish(panelWood, paleWood, { quiet: 0xffeed7, atelier: 0xbb956e, botanical: 0xe5d3ac }[design]);
+      applyFinish(consoleStone, materials.limestone, { quiet: 0xf0e7d4, atelier: 0xe2ccac, botanical: 0xede3bb }[design]);
+      applyFinish(travertine, materials.limestone, design === 'botanical' ? 0xe1d4ac : 0xf1e3ce);
+      travertine.roughness = 0.59;
+      if (resetLayout) {
+        Object.assign(current, variant.layout);
+        for (const id of Object.keys(furniture)) positionFurniture(id);
+      }
+    }
+    for (const { material, maps, zone: artZone } of artMaterials) material.map = maps[activeDesign[artZone]];
+    refreshFastMaterials();
+    updateVisibility();
+  }
+
+  setDesign('quiet');
+  return {
+    setDesign, getFurniture, setFurniture, setFurnitureModel, getCabinets, toggleCabinet,
+    setQuality(quality) {
+      tier = quality;
+      applyQuality();
+    },
+    setMotion(isMoving) {
+      moving = Boolean(isMoving);
+      applyQuality();
+    },
+    setOverview(isOverview) {
+      overview = Boolean(isOverview);
+      updateVisibility();
+    },
+  };
+}
+
+function batchFurniture(THREE, room) {
+  const batches = new Map();
+  room.updateWorldMatrix(true, true);
+  const worldToRoom = room.matrixWorld.clone().invert();
+  room.traverse(mesh => {
+    if (!mesh.isMesh) return;
+    const key = [mesh.material.id, mesh.castShadow, mesh.receiveShadow].join('/');
+    if (!batches.has(key)) batches.set(key, []);
+    batches.get(key).push(mesh);
+  });
+
+  const local = new THREE.Vector3();
+  const matrix = new THREE.Matrix4();
+  const normalMatrix = new THREE.Matrix3();
+  function merge(items, lowerDetail = false) {
+    const sources = [];
+    let vertices = 0;
+    let indices = 0;
+    for (const mesh of items) {
+      const geometry = lowerDetail && Object.hasOwn(mesh.userData, 'leanGeometry') ? mesh.userData.leanGeometry : mesh.geometry;
+      if (!geometry) continue;
+      sources.push({ mesh, geometry });
+      vertices += geometry.attributes.position.count;
+      indices += geometry.index?.count ?? geometry.attributes.position.count;
+    }
+    if (!vertices) return false;
+
+    const pos = new Float32Array(vertices * 3);
+    const normal = new Float32Array(vertices * 3);
+    const uv = new Float32Array(vertices * 2);
+    const index = vertices > 65535 ? new Uint32Array(indices) : new Uint16Array(indices);
+    let offset = 0;
+    let indexOffset = 0;
+    for (const { mesh, geometry } of sources) {
+      const { position, normal: normals, uv: texcoords } = geometry.attributes;
+      const sourceIndices = geometry.index;
+      matrix.multiplyMatrices(worldToRoom, mesh.matrixWorld);
+      normalMatrix.getNormalMatrix(matrix);
+      for (let i = 0; i < position.count; i++) {
+        local.fromBufferAttribute(position, i).applyMatrix4(matrix).toArray(pos, (offset + i) * 3);
+        local.fromBufferAttribute(normals, i).applyNormalMatrix(normalMatrix).toArray(normal, (offset + i) * 3);
+        uv[(offset + i) * 2] = texcoords.getX(i);
+        uv[(offset + i) * 2 + 1] = texcoords.getY(i);
+      }
+      const count = sourceIndices?.count ?? position.count;
+      for (let i = 0; i < count; i++) index[indexOffset++] = offset + (sourceIndices ? sourceIndices.getX(i) : i);
+      offset += position.count;
+    }
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.BufferAttribute(normal, 3));
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    geo.setIndex(new THREE.BufferAttribute(index, 1));
+    return geo;
+  }
+
+  // Batch by material within each fixed or movable item, keeping scene selections independent.
+  for (const items of batches.values()) {
+    if (items.length < 2) continue;
+    const batch = new THREE.Mesh(merge(items), items[0].material);
+    if (items.some(mesh => Object.hasOwn(mesh.userData, 'leanGeometry'))) batch.userData.leanGeometry = merge(items, true);
+    batch.castShadow = items[0].castShadow;
+    batch.receiveShadow = items[0].receiveShadow;
+    for (const mesh of items) mesh.removeFromParent();
+    room.add(batch);
+  }
+}

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="sk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#29231d">
+  <meta name="byt-offline-shell" content="06-fast">
+  <link rel="apple-touch-icon" href="./app-icon-192.png">
+  <link rel="icon" href="./app-icon-192.png" type="image/png">
+  <meta name="description" content="Rýchla fotoprehliadka bytu 06 s pôdorysom, obývačkou, kuchyňou, spálňou, kúpeľňou, WC, halou a balkónom.">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./fast.css">
+  <title>Byt 06 | Fotoprehliadka</title>
+</head>
+<body>
+  <svg class="icon-library" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-mark" viewBox="0 0 32 32"><path d="M16 3.5 28 10.4v12.2l-12 6.9-12-6.9V10.4L16 3.5Z"/><path d="m4.1 10.6 11.9 7 11.9-7M16 17.6v11.8m-6-22.3L22 14v12.1"/></symbol>
+    <symbol id="i-install" viewBox="0 0 24 24"><path d="M5 13v6h14v-6M12 4v11m-4-4 4 4 4-4"/></symbol>
+    <symbol id="i-plan" viewBox="0 0 24 24"><path d="M4 4h16v16H4zM4 12h8m0-8v5m0 6v5m5-8h3"/></symbol>
+    <symbol id="i-studio" viewBox="0 0 24 24"><path d="M12 3.5 20 8v8l-8 4.5L4 16V8l8-4.5Zm-8 4.6 8 4.4 8-4.4m-8 4.4v8"/></symbol>
+    <symbol id="i-left" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+    <symbol id="i-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="i-location" viewBox="0 0 24 24"><path d="M18 10c0 4.4-6 9-6 9s-6-4.6-6-9a6 6 0 0 1 12 0Z"/><circle cx="12" cy="10" r="1.7"/></symbol>
+    <symbol id="i-angle" viewBox="0 0 24 24"><path d="M4.5 10a7.5 7.5 0 1 1 2 7.3M4.5 4.5V10H10"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+  </svg>
+
+  <header class="app-header">
+    <div class="header-inner">
+      <div class="brand" aria-label="Byt 06">
+        <span class="brand-icon"><svg aria-hidden="true"><use href="#i-mark"/></svg></span>
+        <span class="brand-name">Byt <strong>06</strong></span>
+      </div>
+      <div class="header-actions">
+        <a class="button studio-link" data-studio-link href="./studio.html?kvalita=lite"><svg aria-hidden="true"><use href="#i-studio"/></svg>3D editor</a>
+        <button class="button install-button" id="install-app" type="button" aria-controls="install-help"><svg aria-hidden="true"><use href="#i-install"/></svg><span>Nainštalovať</span></button>
+      </div>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section id="install-help" class="install-help" aria-label="Inštalácia aplikácie" hidden>
+      <strong>Pridaj Byt 06 na plochu</strong>
+      <p>V menu prehliadača vyber možnosť nainštalovať aplikáciu alebo ju pridať na plochu. Na iPhone ju nájdeš v Safari cez <strong>Zdieľať</strong> a <strong>Pridať na plochu</strong>.</p>
+    </section>
+
+    <div class="workspace-heading">
+      <h1>Prehliadka bytu 06</h1>
+      <button class="button plan-button" id="toggle-plan" type="button" aria-haspopup="dialog" aria-controls="fast-plan"><svg aria-hidden="true"><use href="#i-plan"/></svg>Pôdorys</button>
+    </div>
+
+    <figure class="room-stage" id="room-stage" aria-label="Vizualizácia miestnosti">
+      <img id="room-image" src="./renders/byt06-living.webp" alt="Interiérová vizualizácia obývačky so svetlým drevom" width="1010" height="643" fetchpriority="high" decoding="async" draggable="false">
+      <figcaption class="room-caption">
+        <span class="room-caption-icon"><svg aria-hidden="true"><use href="#i-location"/></svg></span>
+        <div>
+          <h2 id="fast-room">Obývačka a jedáleň</h2>
+          <p id="room-description">24,28 m² · spoločná zóna s kuchyňou</p>
+        </div>
+      </figcaption>
+      <div class="room-controls" aria-label="Listovanie miestnosťami">
+        <button class="photo-button" id="room-angle" type="button" title="Zmeniť záber" aria-label="Zmeniť záber" hidden><svg aria-hidden="true"><use href="#i-angle"/></svg></button>
+        <button class="photo-button" id="room-prev" type="button" title="Predchádzajúca miestnosť" aria-label="Predchádzajúca miestnosť"><svg aria-hidden="true"><use href="#i-left"/></svg></button>
+        <button class="photo-button" id="room-next" type="button" title="Nasledujúca miestnosť" aria-label="Nasledujúca miestnosť"><svg aria-hidden="true"><use href="#i-right"/></svg></button>
+      </div>
+    </figure>
+
+    <nav class="rooms" aria-label="Miestnosti a balkón">
+      <button type="button" data-fast-room="living" aria-pressed="true">Obývačka</button>
+      <button type="button" data-fast-room="kitchen" aria-pressed="false">Kuchyňa</button>
+      <button type="button" data-fast-room="bedroom" aria-pressed="false">Spálňa</button>
+      <button type="button" data-fast-room="bathroom" aria-pressed="false">Kúpeľňa</button>
+      <button type="button" data-fast-room="wc" aria-pressed="false">WC</button>
+      <button type="button" data-fast-room="hall" aria-pressed="false">Hala</button>
+      <button type="button" data-fast-room="balcony" aria-pressed="false">Balkón</button>
+    </nav>
+
+    <p class="app-status" id="app-status" role="status" aria-live="polite"></p>
+    <noscript><p class="app-status">Na prepínanie miestností zapni JavaScript.</p></noscript>
+
+    <footer class="site-footer">
+      <span>47,88 m² interiér · 6,50 m² balkón</span>
+      <nav aria-label="Offline verzie" data-fast-local-hide>
+        <a href="./download/Byt-06-rychlo.html" download>Fotoprehliadka offline</a>
+        <a href="./download/Byt-06.html" download>3D editor offline</a>
+      </nav>
+    </footer>
+  </main>
+
+  <div id="fast-plan" class="plan-backdrop" role="dialog" aria-modal="true" aria-labelledby="plan-title" hidden>
+    <section class="plan-panel">
+      <header class="plan-header">
+        <h2 id="plan-title">Pôdorys bytu 06</h2>
+        <button class="button close-plan" id="close-plan" type="button" aria-label="Zavrieť pôdorys"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
+      </header>
+      <div class="plan-drawing" id="fast-plan-drawing"></div>
+    </section>
+  </div>
+
+  <script type="module" src="./fast.mjs"></script>
+</body>
+</html>
