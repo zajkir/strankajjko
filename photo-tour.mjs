@@ -129,7 +129,13 @@ if (root && opener) {
     else byId('mode-walk')?.click();
   }
 
-  opener.addEventListener('click', () => active ? close() : open(scenes[selected].id));
+  function currentRoomScene() {
+    const room = document.querySelector('.room-button.is-active')?.dataset.room;
+    return indexById.has(room) ? room : scenes[selected].id;
+  }
+
+  opener.addEventListener('click', () => active ? close() : open(currentRoomScene()));
+  byId('photo-context-cta')?.addEventListener('click', () => open(currentRoomScene()));
   byId('photoreal-close')?.addEventListener('click', () => close());
   go3d?.addEventListener('click', switchTo3d);
   byId('photoreal-prev')?.addEventListener('click', () => setScene(selected - 1));
