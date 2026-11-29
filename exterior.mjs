@@ -353,7 +353,7 @@ export function buildExterior(THREE, root) {
       nightMix.value = blend;
     },
     setQuality(tier) {
-      quality = tier === 'high' || tier === 'lite' ? tier : 'auto';
+      quality = tier === 'high' || tier === 'ultra' ? 'high' : tier === 'lite' ? 'lite' : 'auto';
       return syncQuality();
     },
     setMotion(active) {
