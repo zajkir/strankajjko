@@ -1,6 +1,6 @@
-import { ceilingHeight as height, balconyLevel, bathTubWall, decks, masses, partitions, railing } from './plan.mjs';
-export { footprints } from './plan.mjs';
-export { ceilingHeight as height } from './plan.mjs';
+import { ceilingHeight as height, balconyLevel, bathTubWall, decks, masses, partitions, railing } from './plan.mjs?rev=20261129-layout2';
+export { footprints } from './plan.mjs?rev=20261129-layout2';
+export { ceilingHeight as height } from './plan.mjs?rev=20261129-layout2';
 export function buildArchitecture(ctx) {
   const { THREE, scene, materials, block, bathSwap } = ctx;
   const hingedDoors = [];
