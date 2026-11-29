@@ -52,12 +52,21 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   kitchenBrass.name = 'Povrch kuchynskej batérie';
   const cabinetHandle = kitchenBrass.clone();
   cabinetHandle.name = 'Úchytky kuchyne';
-  const ovenFrame = standard(0x292824, 0.46, { metalness: 0.55, name: 'Povrch spotrebičov' });
+  // Only the built-in oven FACE is visible; a full freestanding GLB cabinet
+  // could not occupy the closed carcass and previously floated into the room.
+  const ovenFrame = new THREE.MeshPhysicalMaterial({
+    color: 0x282a2b, roughness: 0.28, metalness: 0.78,
+    clearcoat: 0.17, envMapIntensity: 1.01, name: 'Povrch vstavanej rúry'
+  });
   const ovenDial = standard(0x48443e, 0.37, { metalness: 0.44 });
   const hobGlass = standard(0x191915, 0.21, { metalness: 0.48 });
   const burnerMarks = standard(0x9d9a8e, 0.68, { side: THREE.DoubleSide });
   const metal = standard(0x292824, 0.46, { metalness: 0.55 });
-  const blackGlass = standard(0x191915, 0.21, { metalness: 0.48 });
+  const blackGlass = new THREE.MeshPhysicalMaterial({
+    color: 0x191b1c, roughness: 0.11, metalness: 0.29,
+    clearcoat: 0.94, clearcoatRoughness: 0.09,
+    envMapIntensity: 1.07
+  });
   const screen = standard(0x282b29, 0.26, { metalness: 0.36 });
   const frame = standard(0x3a2d24, 0.38);
   const kitchenFrame = frame.clone();
@@ -412,12 +421,10 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   }
 
   const hobOriginals = westRun.children.slice(hobOriginalStart);
-  // Original appliance meshes remain in place if the remote GLB fails.
-  void mountRealAsset(THREE, {
-    key: 'oven', parent: westRun, position: [westX + 0.296, 0.16, 1.506],
-    size: [0.58, 0.59, 0.57], yaw: -Math.PI / 2, priority: true,
-    onReady() { oven.visible = false; invalidate?.(); },
-  });
+  // Keep the cabinet-integrated oven fascia. A previous full-depth GLB was
+  // incorrectly mounted OUTSIDE this solid run of cabinets.
+  // This oven has 3D knobs, glass door, frame, vents and visible display;
+  // it sits flush with the front, so it cannot block the cooking route.
   void mountRealAsset(THREE, {
     key: 'hob', parent: westRun, position: [westX + 0.058, 0.895, 1.506],
     size: [0.455, 0.042, 0.540], yaw: Math.PI / 2, priority: true,
