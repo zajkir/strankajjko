@@ -1555,21 +1555,21 @@ function makeBath(kit) {
       0.008, 0.0018, 0.025, 0.001, shower);
     slot.castShadow = false;
   }
-  // Fixed front glass panel with 51cm walk-in entrance on the right.
-  const frontGlass = box(showerGlass, 5.832, 1.070, 2.392,
-    1.020, 1.990, 0.010, 0, shower);
+  // Fixed front glass and a comfortable ~56cm walk-in entrance on the right.
+  const frontGlass = box(showerGlass, 5.790, 1.070, 2.392,
+    0.920, 1.990, 0.010, 0, shower);
   frontGlass.castShadow = false;
   frontGlass.renderOrder = 4;
   const sideGlass = box(showerGlass, 5.335, 1.070, 2.748,
     0.010, 1.990, 0.690, 0, shower);
   sideGlass.castShadow = false;
   sideGlass.renderOrder = 4;
-  for (const xEdge of [5.335, 6.340]) {
+  for (const xEdge of [5.335, 6.255]) {
     box(blackMetal, xEdge, 1.080, 2.392, 0.011, 2.020, 0.016, 0.001, shower);
   }
-  box(blackMetal, 5.832, 2.084, 2.392, 1.038, 0.016, 0.020, 0.003, shower);
+  box(blackMetal, 5.790, 2.084, 2.392, 0.941, 0.016, 0.020, 0.003, shower);
   box(blackMetal, 5.335, 2.084, 2.748, 0.020, 0.016, 0.698, 0.003, shower);
-  box(blackMetal, 5.832, 0.082, 2.392, 1.038, 0.011, 0.020, 0.001, shower);
+  box(blackMetal, 5.790, 0.082, 2.392, 0.941, 0.011, 0.020, 0.001, shower);
 
   // Right-wall thermostatic controls and high overhead rain head.
   const pipe = own(tube(brass, [
