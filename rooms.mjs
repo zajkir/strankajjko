@@ -164,7 +164,10 @@ function makeRoomKit({ THREE, scene, materials, block, lamp, bathSwap, invalidat
     for (const { parts } of choices) parts.forEach(part => exactMeshes.add(part));
     let active = defaultModel;
     function apply(id) {
-      if (!choices.some(choice => choice.id === id)) return false;
+      const target = choices.find(choice => choice.id === id);
+      if (!target) return false;
+      // Do not let a cached user preference select an empty GLB placeholder.
+      if (id === 'real' && !target.parts.some(part => part.children?.length)) return false;
       active = id;
       for (const choice of choices) {
         for (const part of choice.parts) part.visible = choice.id === active;
