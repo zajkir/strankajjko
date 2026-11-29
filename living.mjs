@@ -690,7 +690,15 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
     horizontalShape(0.464, 0.423, 0.044, diningWood, 0, 0.422, -0.006, chair, 0.083);
     softCushion([0.445, 0.094, 0.411], 0.046, diningSeat, 0, 0.477, -0.006,
       chair, 0.004, x * 5 + z);
-    welt(0, 0.471, -0.006, 0.411, 0.368, chair);
+    // Chair piping is built before the sofa materials initialize.
+    const chairSeam = Array.from({ length: 49 }, (_, i) => {
+      const a = (i / 48) * Math.PI * 2;
+      const cs = Math.cos(a), sn = Math.sin(a);
+      return [Math.sign(cs) * Math.abs(cs) ** 0.27 * 0.208,
+        0.466 + 0.0015 * Math.sin(a * 4),
+        -0.006 + Math.sign(sn) * Math.abs(sn) ** 0.27 * 0.189];
+    });
+    branch(chairSeam, 0.003, chairUpholsteryPiping, chair, false);
 
     // Curved shell with thin wooden rear, a soft front and contrasting edging.
     put(chairShell.rear, diningWood, 0, 0.670, 0.174, chair, true);
