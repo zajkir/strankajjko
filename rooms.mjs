@@ -601,11 +601,47 @@ function makeBedroom(kit) {
   designOnly(copies(boxGeometry(0.103, 1.36, 0.030, 0.008), oakPanel, positions(18, 0.735, 4.277)), 'botanical');
   box(stone, backingCenter, 1.438, 4.269, backingWidth + 0.016, 0.024, 0.116, 0.008);
 
+  // Cushioned headboard channels use a sculpted mesh, not a row of rectangular
+  // prisms. The inflated centre and tapered shoulders remain visible close up.
+  function upholsteredChannel(finish, width, height, thickness, centerX, centerY, centerZ, phase = 0) {
+    const radius = Math.min(0.061, width * 0.24, height * 0.13, thickness * 0.42);
+    const detailed = boxGeometry(width, height, thickness, radius).clone();
+    const p = detailed.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i) / (width * 0.5);
+      const v = p.getY(i) / (height * 0.5);
+      const face = p.getZ(i);
+      if (face > 0) {
+        const centre = Math.max(0, 1 - u * u) * Math.max(0, 1 - v * v);
+        const creases = Math.sin(v * 16 + u * 5 + phase) * 0.0025;
+        p.setXYZ(i,
+          p.getX(i) * (1 - 0.009 * Math.max(0, 1 - v * v)),
+          p.getY(i) + 0.003 * Math.sin(u * 3 + phase) * centre,
+          face + 0.026 * Math.pow(centre, 0.58) + creases);
+      }
+    }
+    detailed.computeVertexNormals();
+    const panel = mesh(detailed, finish, centerX, centerY, centerZ);
+    kit.useLiteGeometry(panel, boxGeometry(width, height, thickness, radius));
+    return panel;
+  }
+
   const linenHeadStart = scene.children.length;
   box(headboard, x, 0.77, 4.362, 1.965, 1.04, 0.124, 0.061);
   for (const index of [-3, -2, -1, 0, 1, 2, 3]) {
     const height = 0.849 + 0.172 * (1 - Math.abs(index) / 5);
-    box(headboard, x + index * 0.277, 0.28 + height / 2, 4.433, 0.271, height, 0.16, 0.077);
+    const centerX = x + index * 0.277;
+    const centerY = 0.28 + height / 2;
+    upholsteredChannel(headboard, 0.271, height, 0.16,
+      centerX, centerY, 4.433, index * 0.73);
+    // The seams and two shallow upholstered button recesses are subtly
+    // contrasting, like a hand-finished upholstered hotel headboard.
+    for (const buttonY of [centerY - height * 0.19, centerY + height * 0.18]) {
+      const recess = sphere(seams, centerX, buttonY, 4.542, 0.012, 0.011, 0.004);
+      recess.castShadow = false;
+      const inset = sphere(headboard, centerX, buttonY, 4.546, 0.0045, 0.0045, 0.0024);
+      inset.castShadow = false;
+    }
   }
   const linenHead = collect(linenHeadStart);
   const linenFrame = box(headboard, x, 0.253, 5.49, 1.91, 0.29, 2.14, 0.098);
@@ -625,9 +661,18 @@ function makeBedroom(kit) {
   });
   box(saddle, x, 0.794, 4.381, 1.967, 1.009, 0.159, 0.077);
   for (let i = 0; i < 3; i++) {
-    const face = box(saddle, x + (i - 1) * 0.627, 0.826, 4.448,
-      0.626, i === 1 ? 0.878 : 0.839, 0.136, 0.065);
+    const height = i === 1 ? 0.878 : 0.839;
+    const face = upholsteredChannel(saddle, 0.626, height, 0.136,
+      x + (i - 1) * 0.627, 0.826, 4.448, i * 1.3);
     face.rotation.y = (1 - i) * 0.035;
+    for (const stitchY of [0.578, 0.826, 1.073]) {
+      const stitched = tube(seams, [
+        [x + (i - 1) * 0.627 - 0.24, stitchY, 4.532],
+        [x + (i - 1) * 0.627, stitchY + 0.003, 4.544],
+        [x + (i - 1) * 0.627 + 0.24, stitchY, 4.532],
+      ], 0.003, 20);
+      stitched.castShadow = false;
+    }
   }
   const hotelHead = collect(upholsteredHeadStart);
   const hotelFrame = box(walnut, x, 0.224, 5.498, 1.936, 0.226, 2.176, 0.045);
@@ -660,7 +705,20 @@ function makeBedroom(kit) {
 
   box(charcoal, x, 0.101, 5.48, 1.64, 0.188, 1.91, 0.052);
   const linensStart = scene.children.length;
+  // A removable mattress topper with a rolled edge and its own seam, floating
+  // slightly above the hardwood bed surround.
   box(softIvory, x, 0.456, 5.51, 1.81, 0.218, 2.04, 0.092);
+  const mattressEdge = softIvory.clone();
+  mattressEdge.color.multiplyScalar(0.88);
+  mattressEdge.roughness = 0.98;
+  for (const side of [-1, 1]) {
+    const mx = x + side * 0.869;
+    const lip = tube(mattressEdge, [
+      [mx, 0.506, 4.529], [mx + side * 0.003, 0.510, 5.52],
+      [mx, 0.506, 6.493],
+    ], 0.005, 36);
+    lip.castShadow = false;
+  }
   cream.side = THREE.DoubleSide;
   function duvetPoint(u, v) {
     const edge = Math.abs(2 * u - 1);
@@ -808,7 +866,19 @@ function makeBedroom(kit) {
   const chairStart = scene.children.length;
   const chairX = 8.83;
   box(sage, chairX, 0.465, 5.64, 0.423, 0.105, 0.467, 0.052);
-  box(sage, chairX - 0.187, 0.709, 5.64, 0.109, 0.38, 0.451, 0.050).rotation.z = -0.15;
+  const upholsteredBack = upholsteredChannel(sage, 0.416, 0.420, 0.119,
+    chairX - 0.187, 0.709, 5.64, 2.1);
+  upholsteredBack.rotation.z = -0.15;
+  // Delicate piping around the office chair back and a shaped lumbar pad.
+  const officeStitch = sage.clone();
+  officeStitch.color.multiplyScalar(0.78);
+  for (const z of [5.445, 5.833]) {
+    const edge = tube(officeStitch, [
+      [chairX - 0.113, 0.517, z], [chairX - 0.094, 0.704, z],
+      [chairX - 0.112, 0.896, z],
+    ], 0.0032, 22);
+    edge.castShadow = false;
+  }
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       const leg = cylinder(walnut, chairX + sx * 0.15, 0.236, 5.64 + sz * 0.168, 0.029, 0.412, 0.021, 14);
@@ -1591,6 +1661,17 @@ function makeBath(kit) {
       hideInOverview(cylinder(brass, 4.662, y, z, 0.022, 0.014, 0.020, 28));
     }
   }
+  // Countertop accessories have separate ceramic bodies, rims and metal lids.
+  const stoneSoap = material(0xeee1cf, {
+    roughness: 0.32, metalness: 0, normalMap: materials.plaster.normalMap,
+    normalScale: new THREE.Vector2(0.03, 0.03),
+  });
+  const soapTray = box(ceramic, 4.912, 0.926, vanityZ + 0.276,
+    0.128, 0.013, 0.103, 0.011);
+  soapTray.castShadow = false;
+  const barSoap = box(stoneSoap, 4.913, 0.944, vanityZ + 0.275,
+    0.097, 0.027, 0.065, 0.017);
+  barSoap.castShadow = false;
   const vanityLight = light(4.974, 1.66, vanityZ, 13, 0xffccaa, 2.8, 'vanity', 'Kúpeľňové zrkadlo');
   vanityLight.userData.emitter = { material: whiteGlow, strength: 0.8 };
 
@@ -1649,6 +1730,23 @@ function makeBath(kit) {
   linen.side = THREE.DoubleSide;
   mesh(towel, linen, 0, 0, 0);
   for (const object of scene.children.slice(fixed)) hideInOverview(object);
+  // Soft cotton bath mat with folded border – slight surface relief gives it
+  // thickness under the camera while keeping the route free for navigation.
+  const bathCotton = material(0xe4d9c7, {
+    roughness: 0.98, map: materials.fabric.map,
+    normalMap: materials.fabric.normalMap,
+    normalScale: new THREE.Vector2(0.26, 0.26),
+    side: THREE.DoubleSide,
+  });
+  const bathMat = box(bathCotton, 5.350, 0.012, 2.125,
+    0.54, 0.016, 0.43, 0.009);
+  bathMat.castShadow = false;
+  for (const sign of [-1, 1]) {
+    const border = box(linen, 5.350, 0.022, 2.125 + sign * 0.193,
+      0.50, 0.0035, 0.023, 0.001);
+    border.castShadow = false;
+  }
+
   // A flush, brushed-metal floor drain with recessed parallel slots.
   const showerDrain = box(brass, 5.165, 0.004, 1.745, 0.094, 0.007, 0.094, 0.005);
   showerDrain.castShadow = false;
