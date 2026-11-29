@@ -55,12 +55,14 @@ export function buildArchitecture(ctx) {
   deckingSlate.normalScale.multiplyScalar(1.12);
 
   const designFinishes = {
-    quiet: ['#ffffff', '#ded8ca', '#e7e1d4'],
+    // Warm architectural paint is intentionally not pure white. It preserves
+    // wall-to-trim separation and plaster detail under daylight.
+    quiet: ['#e5ddd3', '#cfc4b7', '#e5dfd4'],
     atelier: ['#e7d9c9', '#cbbca9', '#e3d6c7'],
     botanical: ['#e3e8db', '#d8ddcf', '#e6e8dd'],
   };
   const wallStyles = {
-    ivory: { tint: '#faf7ed', normal: 0.82, roughness: 0.99 },
+    ivory: { tint: '#eee5d8', normal: 1.13, roughness: 0.985 },
     greige: { tint: '#ded2c3', normal: 1.14, roughness: 0.97 },
     warm: { tint: '#f2dfc7', normal: 1.29, roughness: 0.96 },
   };

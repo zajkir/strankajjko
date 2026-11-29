@@ -104,8 +104,10 @@ async function initialize() {
   let rasterWidth = 0;
   let rasterHeight = 0;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.AgXToneMapping;
-  renderer.toneMappingExposure = 1.09;
+  // AgX desaturated the pale textiles into flat white. ACES retains deeper
+  // midtone contrast in linen, wood and stone without overexposing the windows.
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 0.94;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.shadowMap.autoUpdate = false;
@@ -192,9 +194,9 @@ async function initialize() {
   const rooms = furnishRooms(ctx);
   const outside = buildExterior(THREE, exterior);
 
-  const ambient = new THREE.HemisphereLight('#edf2f3', '#887b6b', 0.85);
+  const ambient = new THREE.HemisphereLight('#f1f0ea', '#6c5b50', 0.55);
   scene.add(ambient);
-  const sun = new THREE.DirectionalLight('#fff1df', 2.2);
+  const sun = new THREE.DirectionalLight('#ffead5', 2.25);
   sun.position.set(5.0, 6.1, -15.8);
   sun.target.position.set(5.0, 0.5, -0.05);
   sun.castShadow = true;
@@ -350,13 +352,21 @@ async function initialize() {
 
   function lighting(amount, soft = cloudy, prefs = settings) {
     const studioView = visualMode === 'overview';
-    sun.intensity = THREE.MathUtils.lerp(studioView ? 1.71 : 1.98 - 1.29 * soft, 0.055, amount);
+    sun.intensity = THREE.MathUtils.lerp(studioView ? 1.65 : 2.08 - 1.16 * soft, 0.055, amount);
     sun.color.setRGB(1 - soft * 0.05, 0.928 + soft * 0.047, 0.818 + soft * 0.158 + 0.065 * amount, THREE.SRGBColorSpace);
-    ambient.intensity = THREE.MathUtils.lerp(0.69 + 0.27 * soft + (studioView ? 0.33 : 0) + (budgetLights ? 0.16 : 0), budgetLights ? 0.52 : 0.34, amount);
-    scene.environmentIntensity = THREE.MathUtils.lerp(0.48 + 0.14 * soft, 0.17, amount);
+    // Lower flat hemisphere fill: directional window light must define actual
+    // material shape, seams and contact shadows instead of washing everything out.
+    ambient.intensity = THREE.MathUtils.lerp(
+      0.45 + 0.19 * soft + (studioView ? 0.26 : 0) + (budgetLights ? 0.15 : 0),
+      budgetLights ? 0.46 : 0.28, amount);
+    scene.environmentIntensity = THREE.MathUtils.lerp(0.36 + 0.15 * soft, 0.20, amount);
     const lightStrength = prefs.level / 100;
     for (const [key, bounce, day, night] of roomBounces) {
-      bounce.intensity = prefs.fixtureOff[key] || prefs.fixtureOff[`lamp-main-${key}`] ? day * (1 - amount) * 0.28 : THREE.MathUtils.lerp(day, night, amount) * lightStrength;
+      // The previous eleven-watt daytime bounces turned fabrics into paper-
+      // white surfaces. Preserve gentle bounce light without erasing contours.
+      const nominal = THREE.MathUtils.lerp(day * 0.39, night * 0.92, amount);
+      bounce.intensity = prefs.fixtureOff[key] || prefs.fixtureOff[`lamp-main-${key}`]
+        ? nominal * (1 - amount) * 0.32 : nominal * lightStrength;
       bounce.color.copy(neutralLamp).lerp(warmLamp, prefs.warmth / 100 * (0.31 + amount * 0.48));
     }
     lampAmountByZone.clear();
@@ -375,7 +385,7 @@ async function initialize() {
       lampAmountByZone.set(entry.zone, (lampAmountByZone.get(entry.zone) ?? 0) + light.intensity);
     }
     updateRoomFill(prefs);
-    renderer.toneMappingExposure = THREE.MathUtils.lerp(1.115 + soft * 0.03, 1.08, amount);
+    renderer.toneMappingExposure = THREE.MathUtils.lerp(0.96 + soft * 0.055, 0.88, amount);
     outside.setEvening(amount, soft);
     scene.background.copy(studioView ? stageColor : skyDay);
     if (!studioView) scene.background.lerp(skySoft, soft).lerp(skyEvening, amount);
