@@ -31,6 +31,17 @@
   border-color: #ae875b;
   color: #fff9ea;
 }
+.photo-context-cta {
+  min-height: 2.35rem;
+  padding: .43rem .7rem;
+  color: #291f14;
+  border-color: #d3af79;
+  background: #f7e1b7;
+  font: 850 .7rem/1 var(--sans);
+  letter-spacing: .015em;
+  white-space: nowrap;
+}
+.photo-context-cta:hover { color: #1d1711; background: #fff0d1; border-color: #e7c58c; }
 .photo-tour-active :is(.stage-top, .stage-bottom, .touch-controls, .zoom-controls, .measure-hud, #loading, #error-state) {
   display: none !important;
 }
