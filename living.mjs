@@ -47,6 +47,7 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   const consoleStone = materials.limestone.clone();
   const brass = materials.brass.clone();
   const kitchenBrass = materials.brass.clone();
+  kitchenBrass.name = 'Povrch kuchynskej batérie';
   const cabinetHandle = kitchenBrass.clone();
   cabinetHandle.name = 'Úchytky kuchyne';
   const ovenFrame = standard(0x292824, 0.46, { metalness: 0.55, name: 'Povrch spotrebičov' });
@@ -67,6 +68,8 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   const sageGlass = standard(0x656e4d, 0.36);
   const applianceLiner = standard(0xd5d7d0, 0.42);
   const interiorWood = standard(0x7b6d58, 0.66);
+  const joint = standard(0x544736, 0.87);
+  const gasket = standard(0x282827, 0.81);
   const ceramic = standard(0xe8dbc3, 0.38);
   const porcelain = standard(0xede7d7, 0.27);
   const fabric = materials.fabric.clone();
@@ -82,10 +85,61 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   }
 
   const boxCache = new Map();
-  function box(w, h, d, material, x, y, z, host, shadows) {
+  function rectangularBox(w, h, d) {
     const key = [w, h, d].join('/');
     if (!boxCache.has(key)) boxCache.set(key, new THREE.BoxGeometry(w, h, d));
-    return put(boxCache.get(key), material, x, y, z, host, shadows);
+    return boxCache.get(key);
+  }
+
+  function box(w, h, d, material, x, y, z, host, shadows) {
+    return put(rectangularBox(w, h, d), material, x, y, z, host, shadows);
+  }
+
+  const panelCache = new Map();
+  function finishedPanel(w, h, d, edge, material, x, y, z, parent, shadows = true) {
+    const key = [w, h, d, edge].join('/');
+    if (!panelCache.has(key)) {
+      const geometry = new THREE.BoxGeometry(2, 2, 2, 3, 3, 3);
+      const { position, normal } = geometry.attributes;
+      const half = [w / 2, h / 2, d / 2];
+      const core = half.map(value => value - edge);
+      const corner = new THREE.Vector3();
+      const roundedNormal = new THREE.Vector3();
+      for (let i = 0; i < position.count; i++) {
+        const p = [position.getX(i), position.getY(i), position.getZ(i)];
+        const snapped = p.map((value, axis) => Math.sign(value) * (Math.abs(value) > 0.9 ? half[axis] : core[axis]));
+        corner.set(...snapped.map((value, axis) => THREE.MathUtils.clamp(value, -core[axis], core[axis])));
+        roundedNormal.set(...snapped).sub(corner).normalize();
+        normal.setXYZ(i, roundedNormal.x, roundedNormal.y, roundedNormal.z);
+        corner.addScaledVector(roundedNormal, edge);
+        position.setXYZ(i, corner.x, corner.y, corner.z);
+      }
+      panelCache.set(key, geometry);
+    }
+    return put(panelCache.get(key), material, x, y, z, parent, shadows, rectangularBox(w, h, d));
+  }
+
+  function cabinetFace(w, h, d, x, y, z, parent) {
+    return finishedPanel(w, h, d, 0.0018, cabinetFront, x, y, z, parent);
+  }
+
+  const pullCache = new Map();
+  function cabinetPull(length, x, y, z, orientation, parent) {
+    const key = length + orientation;
+    if (!pullCache.has(key)) {
+      const half = length / 2;
+      const points = [[0, -half], [0.010, -half], [0.017, -half + 0.008],
+        [0.019, -half + 0.020], [0.019, half - 0.020], [0.017, half - 0.008], [0.010, half], [0, half]];
+      const path = new THREE.CatmullRomCurve3(points.map(([lift, along]) => new THREE.Vector3(...(
+        orientation === 'west' ? [lift, 0, along] : orientation === 'upright' ? [0, along, lift] : [along, 0, lift]
+      ))));
+      pullCache.set(key, [
+        new THREE.TubeGeometry(path, 18, 0.0045, 8),
+        new THREE.TubeGeometry(path, 7, 0.0045, 4),
+      ]);
+    }
+    const [full, lean] = pullCache.get(key);
+    return put(full, cabinetHandle, x, y, z, parent, false, lean);
   }
 
   function backsplashBox(w, h, d, x, y, z) {
@@ -192,13 +246,20 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   defaultHost = westRun;
   const westX = 0.535;
   box(0.597, 0.819, 1.548, cabinet, westX - 0.0245, 0.43, 1.502);
-  box(0.516, 0.081, 1.533, metal, westX - 0.022, 0.042, 1.502);
-  box(0.660, 0.048, 1.559, worktop, westX + 0.006, 0.892, 1.502);
+  box(0.516, 0.081, 1.533, gasket, westX - 0.022, 0.042, 1.502);
+  box(0.582, 0.041, 1.537, cabinet, westX - 0.017, 0.861, 1.502);
+  box(0.019, 0.019, 1.537, joint, westX + 0.271, 0.835, 1.502);
+  finishedPanel(0.660, 0.034, 1.559, 0.0028, worktop, westX + 0.006, 0.899, 1.502);
   backsplashBox(0.027, 0.555, 1.548, 0.204, 1.193, 1.502);
+  box(0.004, 0.004, 1.541, joint, 0.220, 0.919, 1.502, westRun, false);
   box(0.382, 0.716, 1.03, cabinet, westX - 0.142, 1.828, 1.243);
   const upperHinge = cabinetDoor('upper', 'Horná skrinka', 0.598, 1.768, [-0.014, 0, 0.022, 0.503], 1.33, westRun, westOffset, [upperInterior]);
-  box(0.027, 0.695, 0.503, cabinetFront, 0, 1.828, 0.2515, upperHinge);
-  box(0.018, 0.013, 0.114, cabinetHandle, 0.02, 1.496, 0.423, upperHinge, false);
+  cabinetFace(0.027, 0.695, 0.503, 0, 1.828, 0.2515, upperHinge);
+  cabinetPull(0.108, 0.0135, 1.512, 0.414, 'west', upperHinge);
+  for (const y of [1.56, 2.094]) {
+    finishedPanel(0.011, 0.061, 0.045, 0.0025, ovenFrame, -0.017, y, 0.065, upperHinge, false);
+    cylinder(0.005, 0.005, 0.030, ovenFrame, -0.022, y, 0.044, upperHinge, 12, false);
+  }
   box(0.027, 0.706, 0.52, interiorWood, 0.217, 1.828, 2.02);
   box(0.377, 0.705, 0.027, cabinet, 0.393, 1.828, 2.265);
   for (const y of [1.483, 1.819, 2.173]) box(0.372, 0.025, 0.504, cabinet, 0.394, y, 2.016);
@@ -208,55 +269,94 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
     cylinder(0.032, 0.032, 0.002, interiorWood, 0.398, 1.905, z, upperInterior, 20, false);
   }
   for (const z of [0.991, 1.503]) {
-    box(0.027, 0.695, 0.503, cabinetFront, westX + 0.059, 1.828, z);
-    box(0.018, 0.013, 0.114, cabinetHandle, westX + 0.077, 1.497, z, westRun, false);
+    cabinetFace(0.027, 0.695, 0.503, westX + 0.059, 1.828, z);
+    cabinetPull(0.108, westX + 0.0725, 1.512, z, 'west', westRun);
   }
 
   const led = standard(0xffd8a3, 0.54, { emissive: 0xffc685, emissiveIntensity: 0.6 });
-  box(0.022, 0.009, 1.45, led, westX + 0.021, 1.465, 1.502, westRun, false);
+  const stripDiffuser = standard(0xf4e4c9, 0.47, { emissive: 0xffd49f, emissiveIntensity: 1.6 });
+  box(0.038, 0.012, 1.50, metal, westX + 0.021, 1.470, 1.502, westRun, false);
+  box(0.021, 0.005, 1.472, stripDiffuser, westX + 0.021, 1.462, 1.502, westRun, false);
+  box(0.022, 0.017, 1.52, cabinet, westX + 0.043, 1.476, 1.502, westRun, false);
   for (const z of [1.11, 1.96]) {
     const stripLight = new THREE.PointLight(0xffddb4, 1.8, 1.35, 2);
     stripLight.position.set(westX + 0.12, 1.39, z);
     westRun.add(stripLight);
     stripLight.name = 'LED pod skrinkami';
     stripLight.userData.fixture = { id: 'lamp-kitchen-strip', zone: 'kitchen' };
+    if (z === 1.11) stripLight.userData.emitter = { material: stripDiffuser, strength: 1.6 };
     lamp(stripLight);
   }
   for (const z of [0.964, 2.046]) {
     for (const [y, h] of [[0.725, 0.188], [0.503, 0.244], [0.249, 0.24]]) {
-      box(0.023, h, 0.449, cabinetFront, westX + 0.281, y, z);
-      box(0.024, 0.016, 0.142, cabinetHandle, westX + 0.300, y + h / 2 - 0.043, z);
+      cabinetFace(0.023, h, 0.449, westX + 0.281, y, z);
+      cabinetPull(0.136, westX + 0.293, y + h / 2 - 0.046, z, 'west', westRun);
     }
   }
 
   const oven = new THREE.Group();
   oven.position.set(westX + 0.296, 0, 1.506);
   westRun.add(oven);
-  box(0.026, 0.693, 0.601, ovenFrame, 0, 0.481, 0, oven);
-  box(0.014, 0.417, 0.532, blackGlass, 0.016, 0.456, 0, oven);
-  box(0.012, 0.046, 0.193, screen, 0.020, 0.759, 0, oven, false);
+  finishedPanel(0.026, 0.693, 0.595, 0.0028, ovenFrame, 0, 0.481, 0, oven);
+  finishedPanel(0.021, 0.493, 0.574, 0.004, gasket, 0.012, 0.433, 0, oven);
+  finishedPanel(0.012, 0.432, 0.539, 0.002, blackGlass, 0.022, 0.452, 0, oven, false);
+  const window = standard(0x171b1b, 0.23, { metalness: 0.40 });
+  finishedPanel(0.007, 0.287, 0.406, 0.002, window, 0.026, 0.457, 0, oven, false);
+  box(0.014, 0.009, 0.553, gasket, 0.018, 0.694, 0, oven, false);
+  finishedPanel(0.017, 0.061, 0.227, 0.003, screen, 0.018, 0.760, 0, oven, false);
   for (const z of [-0.196, 0.196]) {
-    cylinder(0.027, 0.028, 0.019, ovenDial, 0.034, 0.759, z, oven, 24, false).rotation.z = -Math.PI / 2;
-    box(0.011, 0.014, 0.005, ceramic, 0.046, 0.771, z, oven, false);
+    cylinder(0.029, 0.029, 0.007, gasket, 0.018, 0.759, z, oven, 24, false).rotation.z = -Math.PI / 2;
+    cylinder(0.024, 0.026, 0.023, ovenDial, 0.029, 0.759, z, oven, 32, false).rotation.z = -Math.PI / 2;
+    box(0.002, 0.010, 0.0025, porcelain, 0.041, 0.772, z, oven, false);
+    for (let index = -2; index <= 2; index++) {
+      const angle = index * 0.52;
+      box(0.0012, 0.003, 0.0019, ovenDial, 0.014, 0.759 + 0.035 * Math.cos(angle),
+        z + 0.035 * Math.sin(angle), oven, false);
+    }
   }
-  for (const z of [-0.035, -0.024, -0.013, 0.025, 0.036]) {
-    box(0.004, 0.014, 0.004, led, 0.028, 0.76, z, oven, false);
+  const luminous = standard(0xf8ddaa, 0.41, { emissive: 0xeac19a, emissiveIntensity: 0.87 });
+  const segments = [[0, 0.013], [-0.007, 0.0065], [0.007, 0.0065], [0, 0],
+    [-0.007, -0.0065], [0.007, -0.0065], [0, -0.013]];
+  const glyphs = [[2, 5], [0, 2, 3, 4, 6], [0, 2, 3, 5, 6], [0, 1, 2, 4, 5, 6]];
+  for (const [digit, set] of glyphs.entries()) {
+    const center = 0.039 - digit * 0.024 - (digit > 1 ? 0.006 : 0);
+    for (const segment of set) {
+      const [dz, dy] = segments[segment];
+      const horizontal = segment === 0 || segment === 3 || segment === 6;
+      box(0.0015, horizontal ? 0.002 : 0.009, horizontal ? 0.010 : 0.002, luminous,
+        0.028, 0.760 + dy, center - dz, oven, false);
+    }
   }
-  box(0.039, 0.021, 0.497, ovenFrame, 0.041, 0.693, 0, oven);
-  box(0.462, 0.007, 0.55, hobGlass, westX + 0.058, 0.918, 1.506);
-  const burner = new THREE.RingGeometry(0.073, 0.075, 40);
-  for (const [x, z] of [[0.491, 1.385], [0.696, 1.385], [0.491, 1.623], [0.696, 1.623]]) {
-    const ring = put(burner, burnerMarks, x, 0.922, z, westRun, false);
+  for (const y of [0.754, 0.765]) box(0.0015, 0.0028, 0.0028, luminous, 0.028, y, 0, oven, false);
+  for (const z of [-0.196, 0.196]) {
+    finishedPanel(0.037, 0.027, 0.023, 0.0035, ovenFrame, 0.040, 0.654, z, oven, false);
+  }
+  finishedPanel(0.025, 0.016, 0.461, 0.004, ovenFrame, 0.061, 0.656, 0, oven, false);
+  for (let index = 0; index < 12; index++) {
+    box(0.004, 0.004, 0.026, gasket, 0.014, 0.164, (index - 5.5) * 0.037, oven, false);
+  }
+  finishedPanel(0.462, 0.008, 0.550, 0.0016, hobGlass, westX + 0.058, 0.918, 1.506);
+  for (const [x, z, radius] of [[0.488, 1.378, 0.078], [0.691, 1.383, 0.067], [0.491, 1.625, 0.082], [0.693, 1.625, 0.074]]) {
+    const ring = put(new THREE.RingGeometry(radius - 0.0011, radius, 36), burnerMarks, x, 0.9225, z, westRun, false);
     ring.rotation.x = -Math.PI / 2;
+    for (const [w, d] of [[0.015, 0.0011], [0.0011, 0.015]]) {
+      box(w, 0.0004, d, burnerMarks, x, 0.9224, z, westRun, false);
+    }
+  }
+  for (let index = 0; index < 4; index++) {
+    const z = 1.445 + index * 0.043;
+    box(0.009, 0.0004, 0.0015, burnerMarks, 0.795, 0.9225, z, westRun, false);
+    if (index % 2 === 0) box(0.0015, 0.0004, 0.009, burnerMarks, 0.795, 0.9225, z, westRun, false);
   }
 
   // Prepojenie pracovných dosiek v odskoku a vysoká skrinka na južnej strane.
   defaultHost = kitchen;
   box(0.633, 0.823, 0.774, cabinet, 0.523, 0.432, 0.403);
-  box(0.643, 0.048, 0.784, worktop, 0.522, 0.892, 0.408);
-  box(0.612, 0.715, 0.023, cabinetFront, 0.523, 0.464, 0.796);
-  box(0.594, 0.076, 0.031, metal, 0.524, 0.047, 0.778);
-  box(0.153, 0.015, 0.024, cabinetHandle, 0.523, 0.779, 0.818);
+  box(0.626, 0.038, 0.762, cabinet, 0.523, 0.862, 0.404);
+  finishedPanel(0.643, 0.034, 0.784, 0.0028, worktop, 0.522, 0.899, 0.408);
+  cabinetFace(0.612, 0.715, 0.023, 0.523, 0.464, 0.796);
+  box(0.594, 0.076, 0.031, gasket, 0.524, 0.047, 0.778);
+  cabinetPull(0.144, 0.523, 0.779, 0.808, 'front', kitchen);
   backsplashBox(0.64, 0.33, 0.020, 0.522, 1.071, 0.023);
   horizontalShape(0.27, 0.20, 0.032, cabinet, 0.516, 0.934, 0.448, kitchen, 0.045).rotation.z = 0.11;
   cylinder(0.054, 0.042, 0.071, ceramic, 0.514, 0.988, 0.453, kitchen, 24);
@@ -284,24 +384,33 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
     ellipsoid(0.039, 0.026, 0.035, fruit, x, 0.65, 0.483 + 0.039 * Math.sin(x * 20), fridgeInterior, false);
   }
   const fridgeHinge = cabinetDoor('fridge', 'Chladnička', 0.861, 0.705, [0, -0.016, 0.604, 0.029], -1.31, kitchen, [0, 0], [fridgeInterior, fridgeDoorInterior]);
-  box(0.604, 1.46, 0.024, cabinetFront, 0.302, 1.017, 0, fridgeHinge);
+  cabinetFace(0.604, 1.46, 0.024, 0.302, 1.017, 0, fridgeHinge);
   box(0.551, 1.415, 0.014, applianceLiner, 0.306, 1.017, -0.013, fridgeDoorInterior, false);
-  box(0.012, 0.114, 0.019, cabinetHandle, 0.55, 1.61, 0.019, fridgeHinge);
+  cabinetPull(0.112, 0.55, 1.61, 0.012, 'upright', fridgeHinge);
   for (const y of [0.512, 0.804, 1.127]) {
     box(0.495, 0.015, 0.052, applianceLiner, 0.302, y, -0.036, fridgeDoorInterior, false);
     box(0.495, 0.053, 0.013, porcelain, 0.302, y + 0.026, -0.064, fridgeDoorInterior, false);
   }
-  box(0.604, 0.546, 0.024, cabinetFront, 1.165, 2.029, 0.703);
-  box(0.604, 0.226, 0.024, cabinetFront, 1.165, 2.422, 0.703);
-  box(0.013, 0.118, 0.022, cabinetHandle, 1.411, 1.875, 0.722);
-  box(0.616, 0.076, 0.03, metal, 1.165, 0.053, 0.679);
-  box(0.992, 0.68, 0.527, cabinet, 2.002, 0.368, 0.39);
-  box(0.992, 0.062, 0.064, cabinet, 2.002, 0.833, 0.647);
-  box(0.969, 0.075, 0.47, metal, 2.002, 0.046, 0.389);
+  cabinetFace(0.604, 0.546, 0.024, 1.165, 2.029, 0.703);
+  cabinetFace(0.604, 0.226, 0.024, 1.165, 2.422, 0.703);
+  cabinetPull(0.114, 1.411, 1.875, 0.715, 'upright', kitchen);
+  box(0.609, 0.077, 0.032, gasket, 1.165, 0.051, 0.679);
+  for (let index = 0; index < 13; index++) {
+    box(0.029, 0.004, 0.002, ovenFrame, 1.165 + (index - 6) * 0.040, 0.055, 0.6955, kitchen, false);
+  }
+
+  // Cabinet cheeks enclose the sink and stop below the worktop.
+  for (const x of [1.514, 2.490]) finishedPanel(0.025, 0.802, 0.640, 0.0018, cabinet, x, 0.482, 0.350);
+  box(0.950, 0.803, 0.018, interiorWood, 2.002, 0.482, 0.050);
+  box(0.950, 0.026, 0.596, cabinet, 2.002, 0.100, 0.361);
+  box(0.961, 0.065, 0.034, cabinet, 2.002, 0.846, 0.627);
+  box(0.961, 0.018, 0.013, joint, 2.002, 0.841, 0.645);
+  box(0.962, 0.075, 0.465, gasket, 2.002, 0.046, 0.353);
   backsplashBox(1.004, 0.543, 0.024, 2.002, 1.177, 0.020);
+  box(0.995, 0.004, 0.004, joint, 2.002, 0.917, 0.034, kitchen, false);
   for (const x of [1.753, 2.249]) {
-    box(0.484, 0.716, 0.028, cabinetFront, x, 0.471, 0.66);
-    box(0.149, 0.015, 0.018, cabinetHandle, x, 0.789, 0.682);
+    cabinetFace(0.484, 0.716, 0.028, x, 0.471, 0.660);
+    cabinetPull(0.141, x, 0.777, 0.674, 'front', kitchen);
   }
 
   // Otvor v pracovnej doske má skutočnú nerezovú vaňu s odtokom.
@@ -313,9 +422,9 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   counterTop.lineTo(2.504, -0.702);
   counterTop.lineTo(1.501, -0.702);
   counterTop.closePath();
-  function roundedContour(width, depth, radius, sample) {
-    const quadrant = Math.floor(sample / 7);
-    const angle = (quadrant + (sample % 7) / 6) * Math.PI / 2;
+  function roundedContour(width, depth, radius, sample, cornerSamples) {
+    const quadrant = Math.floor(sample / cornerSamples);
+    const angle = (quadrant + (sample % cornerSamples) / (cornerSamples - 1)) * Math.PI / 2;
     const xSign = (quadrant === 0 || quadrant === 3) ? 1 : -1;
     const zSign = quadrant < 2 ? 1 : -1;
     return [
@@ -325,61 +434,131 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
   }
   const drill = new THREE.Path();
   for (let i = 0; i < 28; i++) {
-    const [x, z] = roundedContour(sinkWidth, sinkDepth, 0.031, i);
+    const [x, z] = roundedContour(sinkWidth, sinkDepth, 0.031, i, 7);
     if (i === 0) drill.moveTo(sinkX + x, -(sinkZ + z));
     else drill.lineTo(sinkX + x, -(sinkZ + z));
   }
   drill.closePath();
   counterTop.holes.push(drill);
-  const counter = put(new THREE.ExtrudeGeometry(counterTop, { depth: 0.049, bevelEnabled: false }), worktop, 0, 0.865, 0);
+  const counter = put(new THREE.ExtrudeGeometry(counterTop, {
+    depth: 0.030, bevelEnabled: true, bevelThickness: 0.0015, bevelSize: 0.0013, bevelSegments: 1,
+  }), worktop, 0, 0.885, 0);
   counter.rotation.x = -Math.PI / 2;
-  const stainless = standard(0xb4b0a4, 0.33, { metalness: 0.76, side: THREE.DoubleSide });
-  const sinkPoints = [], sinkIndices = [], sinkUV = [];
-  const levels = [
-    [0.452, 0.349, 0.042, 0.919], [0.421, 0.316, 0.034, 0.920],
-    [0.404, 0.303, 0.031, 0.902], [0.371, 0.265, 0.040, 0.759],
-    [0.317, 0.215, 0.040, 0.739], [0.007, 0.007, 0.003, 0.736],
-  ];
-  for (let level = 0; level < levels.length; level++) {
-    const [width, depth, radius, y] = levels[level];
-    for (let i = 0; i < 28; i++) {
-      const [x, z] = roundedContour(width, depth, radius, i);
-      sinkPoints.push(x, y, z);
-      sinkUV.push(i / 28, level / levels.length);
-      if (level > 0) {
-        const a = (level - 1) * 28 + i;
-        const b = (level - 1) * 28 + (i + 1) % 28;
-        const c = a + 28;
-        const d = b + 28;
-        sinkIndices.push(a, c, b, b, c, d);
+
+  function brushedGrain() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 48;
+    const paint = canvas.getContext('2d');
+    if (!paint) return null;
+    const image = paint.createImageData(canvas.width, canvas.height);
+    for (let y = 0; y < canvas.height; y++) {
+      for (let x = 0; x < canvas.width; x++) {
+        const grain = 198 + 15 * Math.sin(y * 12.71) + 14 * Math.cos(y * 7.13 + x * 0.051);
+        const index = (y * canvas.width + x) * 4;
+        image.data[index] = image.data[index + 1] = image.data[index + 2] = grain;
+        image.data[index + 3] = 255;
       }
     }
+    paint.putImageData(image, 0, 0);
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+    texture.repeat.set(1, 2);
+    return texture;
   }
-  const basin = new THREE.BufferGeometry();
-  basin.setAttribute('position', new THREE.Float32BufferAttribute(sinkPoints, 3));
-  basin.setAttribute('uv', new THREE.Float32BufferAttribute(sinkUV, 2));
-  basin.setIndex(sinkIndices);
-  basin.computeVertexNormals();
-  put(basin, stainless, sinkX, 0, sinkZ, kitchen, false);
-  cylinder(0.027, 0.027, 0.006, metal, sinkX, 0.744, sinkZ, kitchen, 26, false);
-  cylinder(0.020, 0.020, 0.005, stainless, sinkX, 0.748, sinkZ, kitchen, 26, false);
-  for (const [x, z] of [[0, 0], [-0.008, 0.008], [0.008, -0.008], [0.008, 0.008], [-0.008, -0.008]]) {
-    cylinder(0.0028, 0.0028, 0.001, metal, sinkX + x, 0.751, sinkZ + z, kitchen, 9, false);
+  const brushed = brushedGrain();
+  const stainless = standard(0xb8b9b6, 0.43, { metalness: 0.71, side: THREE.DoubleSide, roughnessMap: brushed, name: 'Povrch kuchynského drezu' });
+  const drainSteel = standard(0xc1c2bd, 0.35, { metalness: 0.72 });
+  const levels = [
+    [0.448, 0.346, 0.040, 0.917], [0.441, 0.339, 0.039, 0.921],
+    [0.420, 0.318, 0.036, 0.920], [0.409, 0.306, 0.033, 0.914],
+    [0.393, 0.291, 0.033, 0.896], [0.356, 0.251, 0.041, 0.767],
+    [0.334, 0.225, 0.044, 0.747], [0.299, 0.197, 0.042, 0.740],
+    [0.083, 0.083, 0.014, 0.736], [0.006, 0.006, 0.002, 0.733],
+  ];
+  function basinGeometry(profile, cornerSamples) {
+    const points = [], indices = [], uv = [];
+    const ringSize = cornerSamples * 4;
+    for (let level = 0; level < profile.length; level++) {
+      const [width, depth, radius, y] = profile[level];
+      for (let i = 0; i < ringSize; i++) {
+        const [x, z] = roundedContour(width, depth, radius, i, cornerSamples);
+        points.push(x, y, z);
+        uv.push(i / ringSize, level / profile.length);
+        if (level > 0) {
+          const a = (level - 1) * ringSize + i;
+          const b = (level - 1) * ringSize + (i + 1) % ringSize;
+          const c = a + ringSize;
+          const d = b + ringSize;
+          indices.push(a, c, b, b, c, d);
+        }
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
+    geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    return geometry;
   }
-  branch([[sinkX, 0.920, 0.193], [sinkX, 1.179, 0.193], [sinkX, 1.224, 0.282], [sinkX, 1.171, 0.366]], 0.012, kitchenBrass);
-  cylinder(0.025, 0.025, 0.022, kitchenBrass, sinkX, 0.927, 0.193);
-  cylinder(0.017, 0.017, 0.079, kitchenBrass, 2.157, 0.956, 0.197);
-  box(0.056, 0.009, 0.012, kitchenBrass, 2.178, 0.995, 0.197);
+  const leanLevels = [levels[0], levels[1], levels[3], levels[5], levels[7], levels[9]];
+  put(basinGeometry(levels, 7), stainless, sinkX, 0, sinkZ, kitchen, false, basinGeometry(leanLevels, 4));
+  cylinder(0.037, 0.036, 0.004, drainSteel, sinkX, 0.740, sinkZ, kitchen, 32, false);
+  cylinder(0.031, 0.031, 0.002, gasket, sinkX, 0.743, sinkZ, kitchen, 28, false);
+  cylinder(0.026, 0.026, 0.003, drainSteel, sinkX, 0.745, sinkZ, kitchen, 28, false);
+  for (let i = 0; i < 9; i++) {
+    const angle = i * Math.PI * 2 / 9;
+    cylinder(0.00225, 0.00225, 0.001, gasket,
+      sinkX + 0.017 * Math.cos(angle), 0.747, sinkZ + 0.017 * Math.sin(angle), kitchen, 8, false);
+  }
+  cylinder(0.008, 0.008, 0.003, drainSteel, sinkX, 0.748, sinkZ, kitchen, 16, false);
+  finishedPanel(0.038, 0.012, 0.006, 0.002, drainSteel, sinkX, 0.878, sinkZ - 0.147, kitchen, false);
+  box(0.025, 0.0038, 0.002, gasket, sinkX, 0.878, sinkZ - 0.143, kitchen, false);
+  const faucetZ = 0.190;
+  cylinder(0.032, 0.032, 0.004, gasket, sinkX, 0.918, faucetZ, kitchen, 28, false);
+  cylinder(0.029, 0.031, 0.011, kitchenBrass, sinkX, 0.925, faucetZ);
+  cylinder(0.017, 0.022, 0.058, kitchenBrass, sinkX, 0.954, faucetZ);
+  branch([[sinkX, 0.977, faucetZ], [sinkX, 1.156, faucetZ], [sinkX, 1.211, 0.225],
+    [sinkX, 1.224, 0.284], [sinkX, 1.207, 0.337], [sinkX, 1.177, 0.371]], 0.0112, kitchenBrass);
+  const spray = cylinder(0.014, 0.013, 0.039, kitchenBrass, sinkX, 1.169, 0.380, kitchen, 30, false);
+  spray.rotation.x = -0.67;
+  const sprayRing = cylinder(0.013, 0.013, 0.003, gasket, sinkX, 1.152, 0.394, kitchen, 24, false);
+  sprayRing.rotation.x = spray.rotation.x;
+  const mixer = cylinder(0.016, 0.016, 0.027, kitchenBrass, sinkX + 0.025, 0.962, faucetZ, kitchen, 24, false);
+  mixer.rotation.z = Math.PI / 2;
+  finishedPanel(0.010, 0.047, 0.012, 0.0028, kitchenBrass, sinkX + 0.043, 0.991, faucetZ - 0.005, kitchen, false);
+  box(0.002, 0.010, 0.006, gasket, sinkX + 0.037, 0.969, faucetZ + 0.013, kitchen, false);
+
+  function socket(x, y, z, alongWest, parent) {
+    finishedPanel(alongWest ? 0.010 : 0.084, 0.071, alongWest ? 0.084 : 0.010,
+      0.002, porcelain, x, y, z, parent, false);
+    const inset = cylinder(0.021, 0.020, 0.003, joint, x + (alongWest ? 0.005 : 0), y,
+      z + (alongWest ? 0 : 0.005), parent, 20, false);
+    if (alongWest) inset.rotation.z = Math.PI / 2;
+    else inset.rotation.x = Math.PI / 2;
+    for (const offset of [-0.010, 0.010]) {
+      const hole = cylinder(0.0025, 0.0025, 0.0015, gasket, x + (alongWest ? 0.007 : offset), y,
+        z + (alongWest ? offset : 0.007), parent, 8, false);
+      if (alongWest) hole.rotation.z = inset.rotation.z;
+      else hole.rotation.x = inset.rotation.x;
+    }
+  }
+  socket(0.222, 1.123, 2.045, true, westRun);
+  socket(2.391, 1.158, 0.037, false, kitchen);
 
   const glassOlive = standard(0x59472e, 0.34, { metalness: 0.14 });
   cylinder(0.029, 0.029, 0.148, glassOlive, 0.539, 0.99, 2.114);
-  cylinder(0.012, 0.012, 0.044, kitchenBrass, 0.539, 1.085, 2.114);
+  cylinder(0.012, 0.012, 0.044, brass, 0.539, 1.085, 2.114);
   cylinder(0.035, 0.034, 0.154, ceramic, 0.625, 0.995, 2.155);
   cylinder(0.025, 0.025, 0.018, cabinet, 0.625, 1.081, 2.155);
   const board = horizontalShape(0.21, 0.29, 0.023, cabinet, 2.368, 0.929, 0.39, kitchen, 0.04);
-  board.rotation.z = 0.18;
-  cylinder(0.068, 0.058, 0.07, ceramic, 2.37, 0.973, 0.391);
-  for (const x of [2.337, 2.379, 2.403]) ellipsoid(0.022, 0.021, 0.02, sageGlass, x, 1.022, 0.388);
+  board.rotation.z = 0.10;
+  finishedPanel(0.064, 0.096, 0.056, 0.008, glassOlive, 2.367, 0.985, 0.329, kitchen, false);
+  box(0.042, 0.046, 0.0016, porcelain, 2.367, 0.982, 0.358, kitchen, false);
+  cylinder(0.016, 0.017, 0.021, brass, 2.367, 1.041, 0.329, kitchen, 22, false);
+  finishedPanel(0.024, 0.012, 0.043, 0.0026, brass, 2.367, 1.057, 0.342, kitchen, false);
+  finishedPanel(0.086, 0.017, 0.090, 0.005, fabric, 2.374, 0.949, 0.449, kitchen, false);
+  finishedPanel(0.072, 0.011, 0.074, 0.004, fabric, 2.372, 0.963, 0.459, kitchen, false);
   block(0.22 + westOffset[0], depth - (2.28 + westOffset[1]), 0.88 + westOffset[0], depth - (0.72 + westOffset[1]));
   block(0.2, depth - 0.82, 0.845, depth - 0.021);
   block(0.845, depth - 0.732, 1.492, depth - 0.114);
@@ -1009,6 +1188,11 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
     steel: { frame: 0xbdbcb2, dial: 0xa0a09a, metalness: 0.73, hob: 0x202423, marks: 0xb5b9b5 },
     ivory: { frame: 0xe9dfcd, dial: 0xc3ae80, metalness: 0.24, hob: 0xdedbd0, marks: 0x575953 },
   };
+  const sinks = {
+    steel: { color: 0xb8b9b6, metalness: 0.71, roughness: 0.43, grain: brushed },
+    graphite: { color: 0x454747, metalness: 0.06, roughness: 0.59, source: materials.limestone },
+    sand: { color: 0xd8c7ad, metalness: 0.02, roughness: 0.66, source: materials.sandMarble ?? materials.limestone },
+  };
 
   let kitchenSelection;
   function applyDetails(values = {}, kitchenDesign = activeDesign.kitchen) {
@@ -1022,6 +1206,8 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
         ? values.kitchenBacksplash : undefined,
       hardware: detailOption(handles, values?.kitchenHandles) ? values.kitchenHandles : undefined,
       appliance: detailOption(appliances, values?.kitchenAppliances) ? values.kitchenAppliances : 'black',
+      faucet: detailOption(handles, values?.kitchenFaucet) ? values.kitchenFaucet : undefined,
+      sink: detailOption(sinks, values?.kitchenSink) ? values.kitchenSink : 'steel',
     };
     const designChanged = kitchenSelection?.design !== design;
     const changed = key => designChanged || kitchenSelection[key] !== selected[key];
@@ -1066,6 +1252,23 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
       cabinetHandle.metalness = hardware.metalness;
       cabinetHandle.roughness = hardware.roughness;
       fast.push(cabinetHandle);
+    }
+    if (changed('faucet')) {
+      const faucet = handles[selected.faucet] ?? { ...handles.brass, color: variant.colors.brass };
+      kitchenBrass.color.set(faucet.color);
+      kitchenBrass.metalness = faucet.metalness;
+      kitchenBrass.roughness = faucet.roughness;
+      fast.push(kitchenBrass);
+    }
+    if (changed('sink')) {
+      const sink = sinks[selected.sink];
+      const oldGrain = stainless.roughnessMap;
+      applyFinish(stainless, sink.source, sink.color);
+      stainless.roughnessMap = sink.grain ?? sink.source?.roughnessMap ?? null;
+      if (Boolean(oldGrain) !== Boolean(stainless.roughnessMap)) stainless.needsUpdate = true;
+      stainless.metalness = sink.metalness;
+      stainless.roughness = sink.roughness;
+      fast.push(stainless);
     }
     const applianceChanged = kitchenSelection?.appliance !== selected.appliance;
     if (applianceChanged) {
@@ -1475,7 +1678,6 @@ export function furnishLiving({ THREE, scene, materials, block, lamp, interactiv
       if (activeDesign.kitchen !== design) {
         activeDesign.kitchen = design;
         kitchenFrame.color.set(variant.colors.frame);
-        kitchenBrass.color.set(variant.colors.brass);
         diningSeat.color.set(variant.colors.oat);
         applyFinish(cabinet, finishFrom[variant.cabinet], variant.cabinet === 'paint' ? 0x8b9276 : 0xffffff);
         applyFinish(diningWood, finishFrom[variant.furniture], design === 'botanical' ? 0xd2c39f : 0xffffff);

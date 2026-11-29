@@ -1,16 +1,42 @@
 import { renderPlan, roomDetails } from './plan.mjs';
 
 const order = ['living', 'kitchen', 'bedroom', 'bathroom', 'wc', 'hall', 'balcony'];
-const baseWidths = { living: 1010, media: 930, bedroom: 1010, kitchen: 700, bathroom: 700, wc: 700, hall: 700, balcony: 700 };
-const detailWidths = { living: 1520, media: 1520, bedroom: 1520, kitchen: 1520, bathroom: 1280, wc: 1280, hall: 1280, balcony: 1280 };
+const baseWidths = {
+  living: 1010, media: 930, bedroom: 1010, kitchen: 700, 'kitchen-detail': 840,
+  bathroom: 700, 'bath-vanity': 840, 'bath-tub': 840, wc: 700, hall: 700, balcony: 700,
+};
+const detailWidths = {
+  living: 1520, media: 1520, bedroom: 1520, kitchen: 1520, 'kitchen-detail': 1520,
+  bathroom: 1280, 'bath-vanity': 1520, 'bath-tub': 1520, wc: 1280, hall: 1280, balcony: 1280,
+};
 const copy = {
   living: { title: 'Obývačka', alt: 'Sedačka, dvojica stolíkov a veľké okno v obývačke bytu 06' },
   kitchen: { title: 'Kuchyňa a jedáleň', alt: 'Kuchynská linka a okrúhly jedálenský stôl v byte 06' },
   bedroom: { title: 'Spálňa so šatníkom', alt: 'Čalúnená posteľ, dubové panely a balkónové dvere v spálni' },
-  bathroom: { title: 'Kúpeľňa', alt: 'Vaňa a svetlá kamenná umývadlová zostava' },
+  bathroom: { title: 'Kúpeľňa', alt: 'Voľne stojaca vaňa a presvetlená nika v pieskovom obklade' },
   wc: { title: 'Samostatné WC', alt: 'Samostatné WC s malým umývadlom' },
   hall: { title: 'Vstupná hala', alt: 'Vstupná hala s lavicou a dubovým úložným priestorom' },
   balcony: { title: 'Balkón', alt: 'Chodný balkón so zábradlím a exteriérovou dlažbou' },
+};
+const roomShots = {
+  living: ['living', 'media'],
+  kitchen: ['kitchen', 'kitchen-detail'],
+  bathroom: ['bathroom', 'bath-vanity', 'bath-tub'],
+};
+const extraShots = {
+  media: { room: 'living', title: 'Dubová TV stena', alt: 'Dubová TV stena s čiernou nikou v obývačke' },
+  'kitchen-detail': {
+    room: 'kitchen', title: 'Drez a pracovná doska', alt: 'Nerezový drez, batéria a škáry krémovej keramickej zásteny',
+    caption: 'Svetlý kvarcit, brúsený nikel a krémová keramika',
+  },
+  'bath-vanity': {
+    room: 'bathroom', title: 'Umývadlo a zrkadlo', alt: 'Polnočný modrý obklad s mosadznou batériou a bordovým mramorom',
+    caption: 'Polnočná modrá, brúsená mosadz a bordový mramor',
+  },
+  'bath-tub': {
+    room: 'bathroom', title: 'Vaňa a zapustená nika', alt: 'Bordová glazúra, vaňa, podlahová batéria a skutočne zapustená nika',
+    caption: 'Bordová glazúra a osvetlená mramorová nika',
+  },
 };
 const byId = id => document.getElementById(id);
 const photo = byId('room-image');
@@ -33,7 +59,8 @@ const embeddedImages = globalThis.__BYT06_FAST_IMAGES__;
 const offline = location.protocol === 'file:' || Boolean(embeddedImages);
 let room = 'living';
 let desiredRoom = room;
-let alternateAngle = false;
+let angle = room;
+let desiredAngle = angle;
 let requested = 0;
 let installPrompt;
 
@@ -45,15 +72,20 @@ function responsiveSources(id) {
   return `${source(id)} ${baseWidths[id]}w, ${source(`${id}-hd`)} ${detailWidths[id]}w`;
 }
 
-function imageVariant(id = room, media = alternateAngle) { return id === 'living' && media ? 'media' : id; }
-
 function announce(text) { if (status) status.textContent = text; }
 
-function selectRoom(id, media = false) {
+function nextShot(id, current) {
+  const shots = roomShots[id];
+  return shots?.[(shots.indexOf(current) + 1) % shots.length] ?? id;
+}
+
+function selectRoom(id, variant = id) {
   if (!Object.hasOwn(copy, id)) return;
+  if (variant !== id && extraShots[variant]?.room !== id) variant = id;
   desiredRoom = id;
+  desiredAngle = variant;
   const ticket = ++requested;
-  const variant = imageVariant(id, media);
+  const shot = extraShots[variant] ?? copy[id];
   const baseSource = source(variant);
   const locationName = embeddedImages ? source(`${variant}-hd`) : baseSource;
   const sources = embeddedImages ? '' : responsiveSources(variant);
@@ -61,38 +93,38 @@ function selectRoom(id, media = false) {
   function commit(useDetail) {
     if (requested !== ticket) return;
     room = id;
-    alternateAngle = media && id === 'living';
+    angle = variant;
     if (useDetail && sources) {
       photo.setAttribute('sizes', photoSizes);
       photo.setAttribute('srcset', sources);
     } else photo.removeAttribute('srcset');
     const selectedSource = useDetail ? locationName : baseSource;
     if (photo.getAttribute('src') !== selectedSource) photo.src = selectedSource;
-    photo.alt = alternateAngle ? 'Dubová TV stena s čiernou nikou v obývačke' : copy[id].alt;
-    if (title) title.textContent = copy[id].title;
+    photo.alt = shot.alt;
+    if (title) title.textContent = shot.title;
     if (description) {
       const area = roomDetails[id]?.area ?? (id === 'kitchen' ? roomDetails.living.area : '');
-      description.textContent = `${id === 'living' || id === 'kitchen' ? 'Kuchyňa a obývačka · ' : ''}${area} m²`;
+      description.textContent = shot.caption ?? `${id === 'living' || id === 'kitchen' ? 'Kuchyňa a obývačka · ' : ''}${area} m²`;
     }
     for (const button of roomButtons) {
       button.setAttribute('aria-pressed', String(button.dataset.fastRoom === id));
       button.classList.toggle('is-active', button.dataset.fastRoom === id);
     }
     if (angleButton) {
-      angleButton.hidden = id !== 'living';
-      angleButton.setAttribute('aria-pressed', String(alternateAngle));
-      const text = alternateAngle ? 'Pohľad na sedačku' : 'Pohľad na TV stenu';
+      angleButton.hidden = !roomShots[id];
+      const next = nextShot(id, angle);
+      const text = next === id ? 'Celá miestnosť' : 'Ďalší záber · ' + extraShots[next].title;
       angleButton.title = text;
       angleButton.setAttribute('aria-label', text);
     }
     if (byId('room-count')) byId('room-count').textContent = `${order.indexOf(id) + 1} / ${order.length}`;
-    if (!offline) history.replaceState(null, '', id === 'living' ? location.pathname + location.search : `#${id}`);
-    announce(copy[id].title);
+    if (!offline) history.replaceState(null, '', angle === 'living' ? location.pathname + location.search : `#${angle}`);
+    announce(shot.title);
   }
 
   if (!photo) return;
   if (photo.getAttribute('src') === locationName && (photo.getAttribute('srcset') ?? '') === sources) { commit(true); return; }
-  if (id !== room || media !== alternateAngle) announce('Načítavam pohľad…');
+  if (variant !== angle) announce('Načítavam pohľad…');
   const candidate = new Image();
   let fallback = false;
   candidate.onload = () => commit(!fallback);
@@ -105,6 +137,7 @@ function selectRoom(id, media = false) {
       return;
     }
     desiredRoom = room;
+    desiredAngle = angle;
     announce('Pohľad sa nepodarilo načítať. Skús ho otvoriť znova.');
   };
   candidate.sizes = photoSizes;
@@ -120,7 +153,7 @@ function step(direction) {
 for (const button of roomButtons) button.addEventListener('click', () => selectRoom(button.dataset.fastRoom));
 byId('room-prev')?.addEventListener('click', () => step(-1));
 byId('room-next')?.addEventListener('click', () => step(1));
-angleButton?.addEventListener('click', () => selectRoom(room, !alternateAngle));
+angleButton?.addEventListener('click', () => selectRoom(room, nextShot(room, desiredRoom === room ? desiredAngle : angle)));
 
 const stage = photo?.parentElement;
 let swipe;
@@ -143,9 +176,9 @@ stage?.addEventListener('touchcancel', () => { swipe = null; }, { passive: true 
 function showDetail(visible) {
   if (!detail || !detailPhoto) return;
   if (visible) {
-    if (detailTitle) detailTitle.textContent = alternateAngle ? 'Dubová TV stena' : copy[room].title;
+    if (detailTitle) detailTitle.textContent = (extraShots[angle] ?? copy[room]).title;
     detailPhoto.alt = photo?.alt || copy[room].alt;
-    detailPhoto.src = source(`${imageVariant()}-hd`);
+    detailPhoto.src = source(`${angle}-hd`);
     detail.hidden = false;
     if (typeof detail.showModal === 'function' && !detail.open) detail.showModal();
     else if (typeof detail.showModal !== 'function') detail.setAttribute('open', '');
@@ -248,5 +281,10 @@ if (offline) {
 } else if ('serviceWorker' in navigator && window.isSecureContext) {
   navigator.serviceWorker.register('./sw.js').catch(error => console.warn('Offline režim sa nepodarilo pripraviť.', error));
 }
-const initial = location.hash.slice(1);
-selectRoom(Object.hasOwn(copy, initial) ? initial : 'living');
+function selectFromLocation() {
+  const requestedShot = location.hash.slice(1);
+  if (Object.hasOwn(extraShots, requestedShot)) selectRoom(extraShots[requestedShot].room, requestedShot);
+  else selectRoom(Object.hasOwn(copy, requestedShot) ? requestedShot : 'living');
+}
+window.addEventListener('hashchange', selectFromLocation);
+selectFromLocation();

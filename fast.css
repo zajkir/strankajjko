@@ -210,6 +210,11 @@ h1 {
   background: #fbf3e6;
 }
 .photo-button:hover { background: #eadbc7; }
+#room-angle span { display: none; }
+@media (min-width: 650px) {
+  #room-angle { display: flex; width: auto; gap: .38rem; padding-inline: .6rem; }
+  #room-angle span { display: inline; font-size: .74rem; font-weight: 750; white-space: nowrap; }
+}
 .photo-button:active, .rooms button:active { background: #765b45; color: #ffead6; }
 
 .rooms {

@@ -1,4 +1,4 @@
-import { ceilingHeight as height, balconyLevel, decks, masses, partitions, railing } from './plan.mjs';
+import { ceilingHeight as height, balconyLevel, bathTubWall, decks, masses, partitions, railing } from './plan.mjs';
 export { footprints } from './plan.mjs';
 export { ceilingHeight as height } from './plan.mjs';
 export function buildArchitecture(ctx) {
@@ -175,7 +175,18 @@ export function buildArchitecture(ctx) {
 
   function solid(axis, fixed, from, to, thickness, skirting) {
     if (to - from < 0.005) return;
-    line(walls, axis, fixed, from, to, 0, height, thickness, wallFinish);
+    const niche = bathTubWall.niche;
+    if (axis === 'x' && fixed === bathTubWall.partition && from < niche.x0 && to > niche.x1) {
+      line(walls, axis, fixed, from, niche.x0, 0, height, thickness, wallFinish);
+      line(walls, axis, fixed, niche.x1, to, 0, height, thickness, wallFinish);
+      line(walls, axis, fixed, niche.x0, niche.x1, 0, niche.y0, thickness, wallFinish);
+      line(walls, axis, fixed, niche.x0, niche.x1, niche.y1, height, thickness, wallFinish);
+      const farFace = fixed + thickness / 2;
+      line(walls, axis, (niche.back + farFace) / 2, niche.x0, niche.x1,
+        niche.y0, niche.y1, farFace - niche.back, wallFinish);
+    } else {
+      line(walls, axis, fixed, from, to, 0, height, thickness, wallFinish);
+    }
     line(cutaway, axis, fixed, from, to, 0, 0.24, thickness, wallFinish);
     line(cutaway, axis, fixed, from, to, 0.24, 0.259, thickness + 0.014, wallCap, false);
     obstacle(axis, fixed, from, to, thickness);

@@ -1,11 +1,15 @@
 // Bump this version when a release replaces the bundled fast-shell media.
-const CACHE_VERSION = 2;
+const CACHE_VERSION = 3;
 const root = new URL(self.registration.scope);
 const prefix = `byt06-fast:${root.href}:`;
 const cacheName = prefix + CACHE_VERSION;
 const htmlMarker = '<meta name="byt-offline-shell" content="06-fast">';
-const renderNames = ['living', 'media', 'kitchen', 'bedroom', 'bathroom', 'wc', 'hall', 'balcony'];
+const renderNames = ['living', 'media', 'kitchen', 'kitchen-detail', 'bedroom', 'bathroom', 'bath-vanity', 'bath-tub', 'wc', 'hall', 'balcony'];
 const landingPaths = new Set([root.href, new URL('./index.html', root).href]);
+
+function isLanding(url) {
+  return landingPaths.has(url.split('#', 1)[0]);
+}
 
 function asset(path, types, options = {}) {
   return { url: new URL(path, root).href, types, ...options };
@@ -37,7 +41,7 @@ async function isCacheable(response, file) {
   const type = response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase();
   if (!file.types.includes(type)) return false;
   if (file.html) {
-    if (!landingPaths.has(response.url)) return false;
+    if (!isLanding(response.url)) return false;
     return (await response.clone().text()).includes(htmlMarker);
   }
   return !response.redirected && response.url === file.url;
@@ -119,7 +123,7 @@ self.addEventListener('fetch', event => {
   const { request } = event;
   if (request.method !== 'GET' || request.headers.has('range')) return;
   if (request.mode === 'navigate') {
-    if (landingPaths.has(request.url)) event.respondWith(networkFirst(event, shell));
+    if (isLanding(request.url)) event.respondWith(networkFirst(event, shell));
     return;
   }
   const file = filesByUrl.get(request.url);

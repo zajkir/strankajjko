@@ -5,6 +5,24 @@ export const balconyLevel = -0.045;
 export const planCenter = [5.25, -0.28];
 export const balconyColor = '#d5d3c9';
 
+// The lining is resolved against the bathroom face of the existing south partition.
+const bathTileStart = 4.620;
+const bathTileEnd = 7.128;
+const bathTileHeight = 2.67;
+const bathTileColumns = 40;
+const bathTileRows = 9;
+export const bathTubWall = {
+  partition: 3.275, face: 3.143, start: bathTileStart, end: bathTileEnd,
+  height: bathTileHeight, columns: bathTileColumns, rows: bathTileRows,
+  niche: {
+    x0: bathTileStart + 13 * (bathTileEnd - bathTileStart) / bathTileColumns,
+    x1: bathTileStart + 32 * (bathTileEnd - bathTileStart) / bathTileColumns,
+    y0: 4 * bathTileHeight / bathTileRows,
+    y1: 5 * bathTileHeight / bathTileRows,
+    back: 3.268, firstColumn: 13, endColumn: 32, row: 4,
+  },
+};
+
 export const roomDetails = {
   living: { name: 'Obývačka', label: 'Kuchyňa a obývačka', area: '24,28', point: [2.19, 1.74], color: '#e8dbcb' },
   kitchen: { name: 'Kuchyňa a jedáleň', label: 'Kuchyňa', point: [2.18, 3.79], color: '#e8dbcb' },

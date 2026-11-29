@@ -1,3 +1,5 @@
+import { bathTubWall } from './plan.mjs';
+
 export function furnishRooms(ctx) {
   const kit = makeRoomKit(ctx);
   kit.inZone('bedroom', () => makeBedroom(kit));
@@ -403,6 +405,7 @@ function makeRoomKit({ THREE, scene, materials, block, lamp, bathSwap, invalidat
     if (id) source.userData.fixture = { id, zone };
     scene.add(source);
     lamp?.(source);
+    return source;
   }
 
   return {
@@ -413,6 +416,9 @@ function makeRoomKit({ THREE, scene, materials, block, lamp, bathSwap, invalidat
     setReflectionQuality, setReflectionMotion, refreshReflections, collect, mirrorReleases,
     movableBlock, describeFurniture, getFurniture, setFurniture, modelSet, setFurnitureModel,
     applyDetails, detail, detailMaterial, caseFinishes, metalFinishes, textileFinishes, batchRooms,
+    useLiteGeometry: (object, geometry) => adjustableMeshes.set(object, {
+      geometry: object.geometry, alternative: { create: () => geometry },
+    }),
     keepSeparate: object => exactMeshes.add(object),
     getReflectionState: () => [reflectionVersion, reflectionQuality, mirrorMotion]
   };
@@ -1220,6 +1226,36 @@ function abstractArt(THREE, palette, design) {
   return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.93 });
 }
 
+function ceramicTileProfile(THREE, compact = false) {
+  const sections = compact ? [
+    [-0.5, 0.0010], [-0.24, 0.0052], [0.24, 0.0052], [0.5, 0.0010],
+  ] : [
+    [-0.5, 0.0010], [-0.462, 0.0038], [-0.24, 0.0052], [0, 0.0056],
+    [0.24, 0.0052], [0.462, 0.0038], [0.5, 0.0010],
+  ];
+  const rows = compact ? [[-0.5, 0], [0.5, 0]] : [[-0.5, 0.0011], [-0.493, 0], [0.493, 0], [0.5, 0.0011]];
+  const position = [], uv = [], triangles = [];
+  for (const [y, edge] of rows) {
+    for (const [x, depth] of sections) {
+      position.push(x, y, Math.max(0.0005, depth - edge));
+      uv.push(x + 0.5, y + 0.5);
+    }
+  }
+  for (let row = 0; row < rows.length - 1; row++) {
+    for (let col = 0; col < sections.length - 1; col++) {
+      const a = row * sections.length + col;
+      const b = a + sections.length;
+      triangles.push(a, a + 1, b, a + 1, b + 1, b);
+    }
+  }
+  const tile = new THREE.BufferGeometry();
+  tile.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+  tile.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  tile.setIndex(triangles);
+  tile.computeVertexNormals();
+  return tile;
+}
+
 function makeBath(kit) {
   const { THREE, scene, materials, bathSwap, material, mesh, box, cylinder, sphere, tube, light,
     hideInOverview, designFinish, modelSet, collect } = kit;
@@ -1227,24 +1263,28 @@ function makeBath(kit) {
     color, roughness, clearcoat: coat, clearcoatRoughness: 0.29, metalness: 0.012,
     normalMap: materials.plaster.normalMap, normalScale: new THREE.Vector2(0.084, 0.072)
   });
-  const wine = glaze(0x69373d, 0.31, 0.36);
-  const navy = glaze(0x293e51, 0.28, 0.34);
-  const sandTile = glaze(0xdfcebb, 0.43, 0.17);
+  const wine = glaze(0x662d37, 0.29, 0.38);
+  const navy = glaze(0x233649, 0.29, 0.37);
+  const sandTile = glaze(0xd7ccb9, 0.47, 0.16);
+  wine.name = 'Bordová glazovaná keramika';
+  navy.name = 'Polnočná modrá glazovaná keramika';
+  sandTile.name = 'Piesková keramika';
   const stoneScan = materials.sandMarble;
   if (stoneScan) {
     sandTile.map = stoneScan.map;
     sandTile.normalMap = stoneScan.normalMap;
     sandTile.roughnessMap = stoneScan.roughnessMap;
   }
-  const grout = material(0x775851);
-  const navyGrout = material(0x4b535a);
-  const sandGrout = material(0xb1a18a, { roughness: 0.95 });
+  const grout = material(0x523539, { roughness: 0.92 });
+  const navyGrout = material(0x343f47, { roughness: 0.94 });
+  const sandGrout = material(0xb6a991, { roughness: 0.95 });
   const ceramic = materials.ceramic;
   const brass = materials.brass;
   const linen = designFinish(material(0xd2c1ad, {
     roughness: 0.94, map: materials.fabric.map, normalMap: materials.fabric.normalMap
   }), { quiet: 0xd2c1ad, atelier: 0xa26955, botanical: 0x758980 });
-  const whiteGlow = material(0xffe2b8, { emissive: 0xffba7f, emissiveIntensity: 0.65 });
+  const whiteGlow = material(0xf3ede4, { emissive: 0xffd0a0, emissiveIntensity: 0.8 });
+  const nicheDiffuser = material(0xf4e5ce, { emissive: 0xffc58c, emissiveIntensity: 1.9 });
   const smallStone = designFinish(material(0xbcab94, { roughness: 0.48 }), {
     quiet: 0xbcab94, atelier: 0xb17760, botanical: 0x83907a,
   });
@@ -1253,55 +1293,65 @@ function makeBath(kit) {
   const darkGlass = material(0x583a33, { roughness: 0.33 });
   const walnut = materials.walnut;
 
-  function accentWall(start, finish, fixed, angle) {
+  const tile = ceramicTileProfile(THREE);
+  const lowTile = ceramicTileProfile(THREE, true);
+  function accentWall(start, finish, fixed, angle, cuts) {
     const alongX = Math.abs(Math.cos(angle)) > 0.5;
-    const sw = finish - start;
-    const midpoint = (start + finish) / 2;
-    const columnCount = Math.round(sw / 0.089);
-    const columnWidth = sw / columnCount;
-    const rowCount = 6;
-    const rowHeight = 2.67 / rowCount;
-    const back = alongX
-      ? box(grout, midpoint, 1.335, fixed, sw, 2.67, 0.012)
-      : box(grout, fixed, 1.335, midpoint, 0.012, 2.67, sw);
-    hideInOverview(back);
-    bathSwap?.(back, navyGrout, grout, sandGrout);
-    const tileWidth = columnWidth - 0.005;
-    const tileHeight = rowHeight - 0.006;
-    const profile = new THREE.Shape();
-    profile.moveTo(-tileWidth / 2, 0.006);
-    profile.lineTo(-tileWidth * 0.47, -0.006);
-    profile.quadraticCurveTo(0, -0.021, tileWidth * 0.47, -0.006);
-    profile.lineTo(tileWidth / 2, 0.006);
-    profile.lineTo(tileWidth / 2, 0.014);
-    profile.lineTo(-tileWidth / 2, 0.014);
-    profile.closePath();
-    const tile = new THREE.ExtrudeGeometry(profile, { depth: tileHeight, bevelEnabled: false, curveSegments: 5 });
-    tile.translate(0, 0, -tileHeight / 2);
-    tile.rotateX(-Math.PI / 2);
-    const tileWall = new THREE.InstancedMesh(tile, wine, columnCount * rowCount);
+    const outward = alongX ? Math.cos(angle) : Math.sin(angle);
+    const backPlane = fixed - outward * 0.003;
+    const wallWidth = finish - start;
+    const wallHeight = bathTubWall.height;
+    const columnCount = cuts ? bathTubWall.columns : Math.max(1, Math.round(wallWidth / 0.063));
+    const columnWidth = wallWidth / columnCount;
+    const rowCount = bathTubWall.rows;
+    const rowHeight = wallHeight / rowCount;
+
+    function bedding(from, to, low, high) {
+      const midpoint = (from + to) / 2;
+      const y = (low + high) / 2;
+      const back = alongX
+        ? box(grout, midpoint, y, backPlane, to - from, high - low, 0.006)
+        : box(grout, backPlane, y, midpoint, 0.006, high - low, to - from);
+      back.castShadow = false;
+      hideInOverview(back);
+      bathSwap?.(back, navyGrout, grout, sandGrout);
+    }
+    if (cuts) {
+      bedding(start, finish, 0, cuts.y0);
+      bedding(start, finish, cuts.y1, wallHeight);
+      bedding(start, cuts.x0, cuts.y0, cuts.y1);
+      bedding(cuts.x1, finish, cuts.y0, cuts.y1);
+    } else bedding(start, finish, 0, wallHeight);
+
+    const removed = cuts ? cuts.endColumn - cuts.firstColumn : 0;
+    const tileWall = new THREE.InstancedMesh(tile, wine, columnCount * rowCount - removed);
+    tileWall.name = 'Keramický obklad so škárami';
     tileWall.receiveShadow = true;
     const piece = new THREE.Object3D();
+    piece.rotation.y = angle;
+    piece.scale.set(columnWidth - 0.0027, rowHeight - 0.0027, 1);
     const tint = new THREE.Color();
     let id = 0;
     for (let row = 0; row < rowCount; row++) {
       for (let col = 0; col < columnCount; col++) {
+        if (cuts && row === cuts.row && col >= cuts.firstColumn && col < cuts.endColumn) continue;
         const p = start + columnWidth * (col + 0.5);
         piece.position.set(alongX ? p : fixed, rowHeight * (row + 0.5), alongX ? fixed : p);
-        piece.rotation.y = angle;
         piece.updateMatrix();
         tileWall.setMatrixAt(id, piece.matrix);
-        tint.setScalar(0.83 + 0.15 * (0.5 + 0.5 * Math.sin((row + 12) * (col + 9) * 17.12)));
+        tint.setScalar(0.90 + 0.14 * (0.5 + 0.5 * Math.sin((row + 12) * (col + 9) * 17.12)));
         tileWall.setColorAt(id, tint);
         id++;
       }
     }
+    tileWall.computeBoundingSphere();
+    kit.useLiteGeometry(tileWall, lowTile);
     scene.add(tileWall);
     hideInOverview(tileWall);
     bathSwap?.(tileWall, navy, wine, sandTile);
   }
 
-  accentWall(4.62, 7.128, 3.143, Math.PI);
+  accentWall(bathTubWall.start, bathTubWall.end, bathTubWall.face, Math.PI, bathTubWall.niche);
   accentWall(1.488, 3.144, 4.615, Math.PI / 2);
   accentWall(2.047, 3.142, 7.131, -Math.PI / 2);
   accentWall(6.157, 7.132, 2.040, 0);
@@ -1333,21 +1383,44 @@ function makeBath(kit) {
     ['fluted', 'Vaňa s jemným reliéfom', [flutedBody]],
   ]);
   const tubHardwareStart = scene.children.length;
-  cylinder(brass, tubX + 0.327, 0.091, tubZ + 0.008, 0.031, 0.006);
-  const drain = material(0x33302e, { roughness: 0.42, metalness: 0.42 });
-  for (let i = 0; i < 6; i++) {
-    const theta = i * Math.PI / 3;
-    box(drain, tubX + 0.327 + 0.019 * Math.cos(theta), 0.095, tubZ + 0.008 + 0.019 * Math.sin(theta),
-      0.007, 0.002, 0.007, 0.001);
+  const drain = material(0x383330, { roughness: 0.50, metalness: 0.24 });
+  const gasket = material(0x51443b, { roughness: 0.76 });
+
+  function drainCover(x, y, z, radius) {
+    cylinder(brass, x, y, z, radius, 0.004, radius - 0.001, 28);
+    cylinder(drain, x, y + 0.0022, z, radius * 0.83, 0.0014, undefined, 24);
+    cylinder(brass, x, y + 0.0038, z, radius * 0.68, 0.0028, undefined, 24);
   }
-  cylinder(brass, 6.985, 0.032, 2.925, 0.057, 0.030);
+  drainCover(tubX + 0.327, 0.087, tubZ + 0.008, 0.030);
+  const overflow = cylinder(brass, tubX + 0.662, 0.436, tubZ, 0.021, 0.009, undefined, 26);
+  overflow.rotation.z = -Math.PI / 2 - 0.21;
+  const overflowSlot = box(drain, tubX + 0.655, 0.435, tubZ, 0.004, 0.004, 0.025, 0.0008);
+  overflowSlot.castShadow = false;
+  cylinder(gasket, 6.985, 0.007, 2.925, 0.057, 0.008, undefined, 24);
+  cylinder(brass, 6.985, 0.023, 2.925, 0.053, 0.027, 0.055);
+  cylinder(brass, 6.985, 0.078, 2.925, 0.023, 0.102, 0.026);
   tube(brass, [
-    [6.985, 0.044, 2.925], [6.985, 0.638, 2.925], [6.958, 0.719, 2.925],
-    [6.856, 0.745, 2.905], [6.769, 0.719, 2.868],
-  ], 0.034);
-  const valve = cylinder(brass, 6.989, 0.361, 2.873, 0.017, 0.116, 0.017);
+    [6.985, 0.112, 2.925], [6.985, 0.623, 2.925], [6.970, 0.697, 2.925],
+    [6.933, 0.735, 2.924], [6.865, 0.746, 2.911], [6.803, 0.735, 2.883], [6.775, 0.715, 2.866],
+  ], 0.033, 32);
+  const nozzle = cylinder(brass, 6.773, 0.709, 2.865, 0.018, 0.014, 0.015, 26);
+  nozzle.rotation.z = Math.PI * 0.32;
+  const aerator = cylinder(drain, 6.769, 0.704, 2.863, 0.013, 0.003, undefined, 20);
+  aerator.rotation.z = nozzle.rotation.z;
+  const valve = cylinder(brass, 6.985, 0.486, 2.876, 0.022, 0.092, 0.021);
   valve.rotation.x = Math.PI / 2;
-  tube(brass, [[6.992, 0.351, 2.857], [7.021, 0.531, 2.831], [7.037, 0.676, 2.812]], 0.017);
+  const valveTip = cylinder(brass, 6.985, 0.486, 2.821, 0.024, 0.018, 0.025);
+  valveTip.rotation.x = Math.PI / 2;
+  box(brass, 6.988, 0.514, 2.810, 0.012, 0.053, 0.013, 0.004);
+  tube(brass, [[6.986, 0.441, 2.872], [6.969, 0.258, 2.858], [6.965, 0.164, 2.821],
+    [6.997, 0.174, 2.755], [7.027, 0.274, 2.730], [7.029, 0.511, 2.741]], 0.012, 27);
+  tube(brass, [[7.029, 0.492, 2.741], [7.029, 0.611, 2.741], [7.006, 0.679, 2.736]], 0.025, 16);
+  const handset = cylinder(brass, 7.001, 0.682, 2.736, 0.026, 0.016, 0.022, 28);
+  handset.rotation.z = -1.0;
+  const jets = cylinder(drain, 6.993, 0.685, 2.736, 0.020, 0.004, undefined, 24);
+  jets.rotation.z = handset.rotation.z;
+  const clip = cylinder(brass, 7.022, 0.570, 2.790, 0.014, 0.089, undefined, 20);
+  clip.rotation.x = Math.PI / 2;
   const tubHardware = scene.children.slice(tubHardwareStart);
   const tubBlock = kit.movableBlock(5.312, 2.398, 6.832, 3.121);
   kit.describeFurniture('tub', 'Voľne stojaca vaňa', [1.52, 0.72, 0.56], tubBlock, null, tubModels);
@@ -1358,9 +1431,15 @@ function makeBath(kit) {
   cabinetOak.color.set(0xeacdb1);
   const oakStart = scene.children.length;
   box(cabinetOak, 4.843, 0.658, vanityZ, 0.416, 0.365, span, 0.018);
-  box(drain, 5.049, 0.653, vanityZ, 0.013, 0.021, span - 0.019, 0.004);
+  box(gasket, 5.049, 0.653, vanityZ, 0.013, 0.016, span - 0.024, 0.003);
+  const rib = new THREE.CylinderGeometry(1, 1, 0.166, 8).scale(0.008, 1, 0.0069);
+  const leanRib = new THREE.CylinderGeometry(1, 1, 0.166, 5).scale(0.008, 1, 0.0069);
   for (const y of [0.551, 0.752]) {
-    box(cabinetOak, 5.053, y, vanityZ, 0.025, 0.177, span - 0.027, 0.017);
+    box(cabinetOak, 5.051, y, vanityZ, 0.018, 0.177, span - 0.027, 0.008);
+    const positions = Array.from({ length: 46 }, (_, i) => [5.058, y, vanityZ + (i - 22.5) * 0.0188]);
+    const ribs = kit.copies(rib, cabinetOak, positions);
+    ribs.castShadow = false;
+    kit.useLiteGeometry(ribs, leanRib);
   }
   const oakVanity = collect(oakStart);
 
@@ -1388,7 +1467,7 @@ function makeBath(kit) {
   ]);
   kit.detailMaterial('bathVanity', [oakVanity, walnutVanity, stoneVanity],
     [cabinetOak, vanityBody, mineral], kit.caseFinishes());
-  const slab = box(materials.marble, 4.860, 0.856, vanityZ, 0.456, 0.112, span + 0.036, 0.014);
+  const slab = box(materials.marble, 4.860, 0.862, vanityZ, 0.456, 0.096, span + 0.036, 0.006);
   const sandStone = materials.sandMarble ?? materials.limestone;
   bathSwap?.(slab, materials.navyMarble, materials.marble, sandStone);
   const counterFinishes = {
@@ -1407,50 +1486,82 @@ function makeBath(kit) {
     return true;
   });
   const sinkBody = [
-    [0.152, 0.003, 0.243], [0.170, 0.033, 0.270], [0.177, 0.085, 0.294],
-    [0.168, 0.099, 0.281], [0.148, 0.089, 0.261], [0.127, 0.054, 0.228],
-    [0.101, 0.023, 0.179], [0.001, 0.017, 0.001],
+    [0.145, 0.002, 0.235], [0.159, 0.012, 0.257], [0.174, 0.051, 0.282],
+    [0.181, 0.091, 0.299], [0.178, 0.102, 0.296], [0.168, 0.106, 0.283],
+    [0.155, 0.099, 0.269], [0.143, 0.076, 0.244], [0.115, 0.039, 0.206],
+    [0.075, 0.023, 0.133], [0.001, 0.018, 0.001],
   ];
   mesh(loftGeometry(THREE, sinkBody, 0.51, 56), ceramic, 4.864, 0.905, vanityZ);
   const sinkHardwareStart = scene.children.length;
-  cylinder(brass, 4.868, 0.926, vanityZ, 0.018, 0.004);
+  drainCover(4.867, 0.926, vanityZ, 0.022);
+  const basinOverflow = cylinder(brass, 4.734, 0.972, vanityZ, 0.011, 0.003, undefined, 24);
+  basinOverflow.rotation.z = -Math.PI / 2 + 0.5;
+  const basinSlot = box(drain, 4.736, 0.971, vanityZ, 0.0035, 0.004, 0.013, 0.0008);
+  basinSlot.castShadow = false;
   const vanityBlock = kit.movableBlock(4.617, vanityZ - 0.475, 5.086, vanityZ + 0.475);
   kit.describeFurniture('bath-vanity', 'Závesná skrinka s umývadlom', [0.95, 0.47, 1.01], vanityBlock, null, vanityModels);
-  tube(brass, [[4.640, 1.139, vanityZ], [4.766, 1.143, vanityZ], [4.845, 1.115, vanityZ],
-    [4.859, 1.070, vanityZ]], 0.033, 18);
-  cylinder(brass, 4.634, 1.139, vanityZ, 0.040, 0.021).rotation.z = Math.PI / 2;
-  cylinder(brass, 4.633, 1.143, vanityZ + 0.134, 0.033, 0.034).rotation.z = Math.PI / 2;
-  box(brass, 4.651, 1.159, vanityZ + 0.134, 0.020, 0.044, 0.014, 0.004);
+  tube(brass, [[4.636, 1.139, vanityZ], [4.713, 1.139, vanityZ], [4.795, 1.134, vanityZ],
+    [4.841, 1.115, vanityZ], [4.860, 1.081, vanityZ], [4.861, 1.069, vanityZ]], 0.026, 24);
+  cylinder(gasket, 4.627, 1.139, vanityZ, 0.035, 0.007, undefined, 24).rotation.z = Math.PI / 2;
+  cylinder(brass, 4.636, 1.139, vanityZ, 0.034, 0.016).rotation.z = Math.PI / 2;
+  cylinder(brass, 4.861, 1.067, vanityZ, 0.014, 0.008, undefined, 24);
+  cylinder(drain, 4.861, 1.062, vanityZ, 0.010, 0.002, undefined, 20);
+  cylinder(brass, 4.633, 1.143, vanityZ + 0.134, 0.029, 0.031).rotation.z = Math.PI / 2;
+  cylinder(brass, 4.653, 1.143, vanityZ + 0.134, 0.022, 0.019).rotation.z = Math.PI / 2;
+  box(brass, 4.662, 1.164, vanityZ + 0.134, 0.013, 0.046, 0.010, 0.004);
   const sinkHardware = scene.children.slice(sinkHardwareStart);
   kit.detailMaterial('bathFaucet', [...tubHardware, ...sinkHardware], [brass], kit.metalFinishes());
   dispenser(kit, 4.888, 0.914, vanityZ + 0.365, darkGlass, brass, 0.034, 0.129);
   vase(kit, 4.895, 0.917, vanityZ - 0.376, 0.041, 0.108, smallStone, smokedGreen);
-  mirror(kit, 4.650, 1.685, vanityZ, 0.679, 0.921, Math.PI / 2, 'bathroom');
+  mirror(kit, 4.650, 1.691, vanityZ, 0.683, 0.906, Math.PI / 2, 'bathroom');
   for (const z of [vanityZ - 0.405, vanityZ + 0.405]) {
-    hideInOverview(box(brass, 4.647, 1.734, z, 0.045, 0.414, 0.047, 0.012));
-    hideInOverview(cylinder(whiteGlow, 4.677, 1.736, z, 0.020, 0.353));
+    hideInOverview(box(brass, 4.639, 1.699, z, 0.033, 0.366, 0.062, 0.014));
+    hideInOverview(box(whiteGlow, 4.664, 1.699, z, 0.031, 0.316, 0.037, 0.014));
+    for (const y of [1.540, 1.858]) {
+      hideInOverview(cylinder(brass, 4.662, y, z, 0.022, 0.014, 0.020, 28));
+    }
   }
-  light(4.987, 1.637, vanityZ, 13, 0xffbf92, 2.8, 'vanity', 'Kúpeľňové zrkadlo');
+  const vanityLight = light(4.974, 1.66, vanityZ, 13, 0xffccaa, 2.8, 'vanity', 'Kúpeľňové zrkadlo');
+  vanityLight.userData.emitter = { material: whiteGlow, strength: 0.8 };
 
   const fixed = scene.children.length;
-  const ledgeX = 6.058;
-  const nicheWine = material(0x5a3434, { roughness: 0.46 });
-  const nicheNavy = material(0x293847, { roughness: 0.51 });
-  const nicheSand = material(0xb2a291, { roughness: 0.58 });
-  const ledge = box(nicheWine, ledgeX, 1.284, 3.109, 1.16, 0.293, 0.027, 0.005);
-  bathSwap?.(ledge, nicheNavy, nicheWine, nicheSand);
-  box(brass, ledgeX, 1.136, 3.064, 1.185, 0.025, 0.144, 0.007);
-  box(brass, ledgeX, 1.437, 3.071, 1.185, 0.022, 0.122, 0.007);
-  box(whiteGlow, ledgeX, 1.424, 3.026, 1.115, 0.008, 0.011, 0.003);
-  for (const sign of [-1, 1]) {
-    box(brass, ledgeX + sign * 0.58, 1.285, 3.078, 0.024, 0.30, 0.079, 0.005);
+  const { x0, x1, y0, y1, back } = bathTubWall.niche;
+  const rim = bathTubWall.face - 0.010;
+  const ledgeX = (x0 + x1) / 2;
+  const width = x1 - x0;
+  const nicheY = (y0 + y1) / 2;
+  const lining = { sand: sandStone, wine: materials.marble, navy: materials.navyMarble ?? materials.marble };
+  const backFace = back - 0.012;
+  const revealDepth = backFace - rim;
+  const revealZ = (backFace + rim) / 2;
+  // The return and shelf extend into the same modeled wall recess.
+  const nichePanels = [
+    box(lining.wine, ledgeX, nicheY, backFace, width, y1 - y0, 0.017, 0.002),
+    box(lining.wine, ledgeX, y0 + 0.010, revealZ - 0.011, width + 0.018, 0.022, revealDepth + 0.027, 0.004),
+    box(lining.wine, ledgeX, y1 - 0.008, revealZ, width, 0.018, revealDepth, 0.002),
+    ...[x0 + 0.008, x1 - 0.008].map(x =>
+      box(lining.wine, x, nicheY, revealZ, 0.018, y1 - y0 - 0.032, revealDepth, 0.002)),
+  ];
+  for (const panel of nichePanels) bathSwap?.(panel, lining.navy, lining.wine, lining.sand);
+  box(brass, ledgeX, y1 - 0.026, rim + 0.025, width - 0.060, 0.011, 0.022, 0.002);
+  box(nicheDiffuser, ledgeX, y1 - 0.032, rim + 0.025, width - 0.073, 0.004, 0.013, 0.001);
+
+  const shelf = y0 + 0.022;
+  const accessoriesZ = 3.185;
+  function shelfBottle(x, size, finish, cap, label) {
+    const height = size * 2.65;
+    box(finish, x, shelf + height / 2, accessoriesZ, size, height, size * 0.78, size * 0.18);
+    box(label, x, shelf + height * 0.48, accessoriesZ - size * 0.395, size * 0.65, height * 0.42, 0.0018, 0.0006);
+    cylinder(cap, x, shelf + height + 0.011, accessoriesZ, size * 0.18, 0.022, undefined, 20);
+    box(cap, x, shelf + height + 0.021, accessoriesZ - size * 0.11, size * 0.38, 0.008, size * 0.58, 0.002);
   }
-  dispenser(kit, 5.587, 1.154, 3.026, smokedGreen, black, 0.033, 0.148);
-  dispenser(kit, 5.690, 1.154, 3.023, ceramic, brass, 0.027, 0.104);
-  cylinder(darkGlass, 5.802, 1.179, 3.026, 0.033, 0.047);
-  cylinder(brass, 5.802, 1.211, 3.026, 0.034, 0.014);
-  sphere(smallStone, 6.435, 1.168, 3.026, 0.093, 0.015, 0.045);
-  sphere(ceramic, 6.431, 1.193, 3.020, 0.043, 0.022, 0.030);
+  shelfBottle(x0 + 0.151, 0.056, smokedGreen, black, linen);
+  shelfBottle(x0 + 0.244, 0.045, darkGlass, brass, smallStone);
+  shelfBottle(x0 + 0.315, 0.038, ceramic, brass, linen);
+  cylinder(darkGlass, x1 - 0.287, shelf + 0.027, accessoriesZ, 0.037, 0.054, 0.034);
+  cylinder(brass, x1 - 0.287, shelf + 0.059, accessoriesZ, 0.036, 0.011, undefined, 26);
+  box(linen, x1 - 0.143, shelf + 0.014, accessoriesZ, 0.132, 0.028, 0.086, 0.010);
+  box(linen, x1 - 0.148, shelf + 0.038, accessoriesZ + 0.003, 0.114, 0.022, 0.078, 0.008);
 
   const towelRail = cylinder(brass, 7.083, 1.154, 2.445, 0.015, 0.382, 0.015, 18);
   towelRail.rotation.x = Math.PI / 2;
@@ -1462,7 +1573,8 @@ function makeBath(kit) {
   linen.side = THREE.DoubleSide;
   mesh(towel, linen, 0, 0, 0);
   for (const object of scene.children.slice(fixed)) hideInOverview(object);
-  light(ledgeX, 1.350, 2.881, 4.2, 0xffb184, 1.8, 'bath-niche', 'Nika pri vani');
+  const nicheLight = light(ledgeX, y1 - 0.095, rim - 0.016, 3.1, 0xffbd94, 1.45, 'bath-niche', 'Nika pri vani');
+  nicheLight.userData.emitter = { material: nicheDiffuser, strength: 1.9 };
   light(5.904, 2.53, 2.205, 19, 0xffd2a8, 3.4, 'bath-ceiling', 'Strop kúpeľne');
 }
 
@@ -1556,6 +1668,22 @@ function makeWC(kit) {
 
 const reflectionPasses = new WeakSet();
 
+function roundedOutline(path, width, height, radius) {
+  const x = width / 2;
+  const y = height / 2;
+  path.moveTo(-x + radius, -y);
+  path.lineTo(x - radius, -y);
+  path.quadraticCurveTo(x, -y, x, -y + radius);
+  path.lineTo(x, y - radius);
+  path.quadraticCurveTo(x, y, x - radius, y);
+  path.lineTo(-x + radius, y);
+  path.quadraticCurveTo(-x, y, -x, y - radius);
+  path.lineTo(-x, -y + radius);
+  path.quadraticCurveTo(-x, -y, -x + radius, -y);
+  path.closePath();
+  return path;
+}
+
 function mirror(kit, x, y, z, width, height, angle, room) {
   const { THREE, scene, materials, box, hideInOverview, getReflectionState, mirrorReleases } = kit;
   const group = new THREE.Group();
@@ -1564,7 +1692,27 @@ function mirror(kit, x, y, z, width, height, angle, room) {
   group.rotation.y = angle;
   scene.add(group);
   hideInOverview(group);
-  const frame = box(materials.brass, 0, 0, 0, width, height, 0.035, 0.017, group);
+  let frame;
+  const glassWidth = width - 0.033;
+  const glassHeight = height - 0.033;
+  let glassGeometry;
+  if (room === 'bathroom') {
+    const rim = roundedOutline(new THREE.Shape(), width, height, 0.094);
+    const hole = roundedOutline(new THREE.Path(), glassWidth - 0.002, glassHeight - 0.002, 0.077);
+    rim.holes.push(hole);
+    const profile = new THREE.ExtrudeGeometry(rim, {
+      depth: 0.023, bevelEnabled: true, bevelThickness: 0.0016, bevelSize: 0.0015, bevelSegments: 1, curveSegments: 8,
+    });
+    frame = kit.mesh(profile, materials.brass, 0, 0, -0.002, group);
+    glassGeometry = new THREE.ShapeGeometry(roundedOutline(new THREE.Shape(), glassWidth, glassHeight, 0.077), 10);
+    const { position, uv } = glassGeometry.attributes;
+    for (let index = 0; index < position.count; index++) {
+      uv.setXY(index, position.getX(index) / glassWidth + 0.5, position.getY(index) / glassHeight + 0.5);
+    }
+  } else {
+    frame = box(materials.brass, 0, 0, 0, width, height, 0.035, 0.017, group);
+    glassGeometry = new THREE.PlaneGeometry(glassWidth, glassHeight);
+  }
   frame.castShadow = false;
 
   const textureMatrix = new THREE.Matrix4();
@@ -1608,7 +1756,7 @@ function mirror(kit, x, y, z, width, height, angle, room) {
       }
     `,
   });
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(width - 0.033, height - 0.033), silver);
+  const glass = new THREE.Mesh(glassGeometry, silver);
   glass.position.z = 0.021;
   group.add(glass);
   const virtualCamera = new THREE.PerspectiveCamera();

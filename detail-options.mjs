@@ -51,6 +51,14 @@ export const detailGroups = [
       option('brass', 'Brúsená mosadz', brass), option('nickel', 'Brúsený nikel', steel),
       option('black', 'Matná čierna', black),
     ]),
+    field('kitchenFaucet', 'Drezová batéria', [
+      option('brass', 'Brúsená mosadz', brass), option('nickel', 'Brúsený nikel', steel),
+      option('black', 'Matná čierna', black),
+    ]),
+    field('kitchenSink', 'Materiál drezu', [
+      option('steel', 'Brúsený nerez', steel), option('graphite', 'Grafitový kompozit', '#424440'),
+      option('sand', 'Pieskový kompozit', stone),
+    ]),
     field('kitchenAppliances', 'Povrch spotrebičov', [
       option('black', 'Čierne sklo', black), option('steel', 'Brúsený nerez', steel),
       option('ivory', 'Krémový smalt', ivory),

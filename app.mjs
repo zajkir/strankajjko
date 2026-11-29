@@ -4,6 +4,7 @@ import { createStudioTools, planForExport } from './studio-tools.mjs';
 import { createMeasurement } from './measurement.mjs';
 import { createFrameBudget, deviceProfile, displayPlan, sampleFrameBudget } from './display-quality.mjs';
 import { createDetailEditor } from './detail-editor.mjs';
+import { featureViews } from './feature-views.mjs';
 
 const byId = id => document.getElementById(id);
 const viewport = byId('viewport') ?? byId('stage');
@@ -259,6 +260,9 @@ async function initialize() {
       return new THREE.Box3(new THREE.Vector3(...min), new THREE.Vector3(...max));
     });
   });
+  const featureBar = byId('feature-views');
+  let featureRoom;
+  let activeFeature;
   const orbit = { angle: 0.27, pitch: 1.01, zoom: 1 };
   const keys = new Set();
   const heldTouch = new Map();
@@ -362,7 +366,10 @@ async function initialize() {
         if (!fixture?.zone) light.getWorldPosition(roomPoint);
         entry.zone = fixture?.zone ?? roomAt(roomPoint.x, roomPoint.z);
       }
-      light.intensity = prefs.fixtureOff[entry.zone] || prefs.fixtureOff[fixture?.id] ? 0 : base * lightStrength * (0.31 + soft * 0.11 + amount * 0.64);
+      const allowed = !prefs.fixtureOff[entry.zone] && !prefs.fixtureOff[fixture?.id];
+      light.intensity = allowed ? base * lightStrength * (0.31 + soft * 0.11 + amount * 0.64) : 0;
+      const emitter = light.userData.emitter;
+      if (emitter) emitter.material.emissiveIntensity = allowed ? emitter.strength * lightStrength : 0;
       light.color.copy(color).lerp(prefs.warmth >= 50 ? warmLamp : neutralLamp, Math.abs(prefs.warmth - 50) / 80);
       lampAmountByZone.set(entry.zone, (lampAmountByZone.get(entry.zone) ?? 0) + light.intensity);
     }
@@ -512,6 +519,7 @@ async function initialize() {
     if (document.pointerLockElement) document.exitPointerLock();
     measurements.syncMode();
     updateCamera();
+    syncFeatureView();
     if (mode === 'compare') studio?.startCompare();
     if (sceneReady && (mode === 'walk' || mode === 'overview')) void loadVisibleTextures();
   }
@@ -547,12 +555,60 @@ async function initialize() {
     const view = views.get(id);
     if (!view) return;
     if (mode !== 'walk') setMode('walk');
+    activeFeature = undefined;
+    updateProjection();
     [playerX, playerZ] = safePoint(view);
     yaw = Math.atan2(playerX - view.lookX, playerZ - view.lookZ);
     pitch = view.pitch;
     if (sceneReady) lastMotion = performance.now();
     if (fade && !reducedMotion.matches) renderer.domElement.animate?.([{ opacity: 0.2 }, { opacity: 1 }], { duration: 250, easing: 'ease-out' });
     updateCamera();
+    syncFeatureView();
+  }
+
+  function inspectFeature(room, id) {
+    const view = featureViews[room]?.find(feature => feature.id === id);
+    if (!view) { jump(room); return; }
+    stopTour();
+    if (mode !== 'walk') setMode('walk');
+    [playerX, playerZ] = safePoint({ id: room, x: view.x, z: view.z });
+    const [lookX, lookY, lookZ] = view.target;
+    yaw = Math.atan2(playerX - lookX, playerZ - lookZ);
+    pitch = Math.atan2(lookY - view.eye, Math.hypot(playerX - lookX, playerZ - lookZ));
+    activeFeature = view;
+    lastMotion = performance.now();
+    updateProjection();
+    updateCamera();
+    syncFeatureView();
+  }
+
+  function syncFeatureView() {
+    if (!featureBar) return;
+    const room = mode === 'walk' ? roomAt(playerX, playerZ) : undefined;
+    const features = featureViews[room];
+    featureBar.hidden = !features;
+    if (!features) return;
+    if (featureRoom !== room) {
+      featureRoom = room;
+      const title = document.createElement('span');
+      title.className = 'feature-view-label';
+      title.textContent = 'Detailné pohľady';
+      const buttons = [{ id: '', label: 'Celá miestnosť' }, ...features].map(({ id, label }) => {
+        const button = document.createElement('button');
+        button.className = 'feature-view-btn';
+        button.type = 'button';
+        button.dataset.featureView = id;
+        button.textContent = label;
+        button.setAttribute('aria-controls', viewport.id);
+        button.addEventListener('click', () => inspectFeature(room, id));
+        return button;
+      });
+      featureBar.replaceChildren(title, ...buttons);
+    }
+    const selected = activeFeature?.id ?? '';
+    for (const button of featureBar.querySelectorAll('button')) {
+      button.setAttribute('aria-pressed', String(button.dataset.featureView === selected));
+    }
   }
 
   function previewDetail(zone, { walkOnly = false, scroll = false } = {}) {
@@ -560,7 +616,9 @@ async function initialize() {
     stopTour();
     const active = roomAt(playerX, playerZ);
     const target = zone === 'surfaces' ? (mode === 'walk' && active !== 'balcony' ? active : 'living') : zone;
-    jump(target, false);
+    const closeUp = featureViews[target]?.[0];
+    if (scroll && closeUp) inspectFeature(target, closeUp.id);
+    else jump(target, false);
     if (scroll) viewport.scrollIntoView?.({ block: 'nearest', behavior: reducedMotion.matches ? 'instant' : 'smooth' });
   }
 
@@ -573,6 +631,7 @@ async function initialize() {
     if (label) label.textContent = roomDetails[actual].name;
     const activeRoom = actual === 'kitchen' && !picker.room.some(button => button.dataset.room === 'kitchen') ? 'living' : actual;
     select('room', activeRoom);
+    syncFeatureView();
     for (const zone of document.querySelectorAll('[data-map-zone]')) {
       const active = viewAlias(zone.dataset.mapZone) === activeRoom;
       zone.classList.toggle('active', active);
@@ -583,7 +642,7 @@ async function initialize() {
   function updateCamera() {
     cameraDirty = false;
     if (mode === 'walk') {
-      walkCamera.position.set(playerX, 1.59 + (roomAt(playerX, playerZ) === 'balcony' && playerZ < -4.435 ? balconyLevel : 0), playerZ);
+      walkCamera.position.set(playerX, (activeFeature?.eye ?? 1.59) + (roomAt(playerX, playerZ) === 'balcony' && playerZ < -4.435 ? balconyLevel : 0), playerZ);
       walkCamera.rotation.set(pitch, yaw, 0, 'YXZ');
       updateRoom();
       const position = byId('map-player') ?? byId('map-position');
@@ -610,7 +669,7 @@ async function initialize() {
   function updateProjection() {
     const aspect = frameWidth / frameHeight;
     walkCamera.aspect = aspect;
-    walkCamera.fov = aspect < 1 ? 63 : 55;
+    walkCamera.fov = activeFeature ? activeFeature.fov + (aspect < 1 ? 10 : 0) : aspect < 1 ? 63 : 55;
     walkCamera.updateProjectionMatrix();
     const span = Math.max(5.90, 7.20 / Math.max(aspect, 0.4)) / orbit.zoom;
     planCamera.left = -span * aspect;
@@ -673,6 +732,11 @@ async function initialize() {
       if (clearAt(playerX, playerZ + z)) playerZ += z;
     }
     if (playerX === startX && playerZ === startZ) return;
+    if (activeFeature) {
+      activeFeature = undefined;
+      updateProjection();
+      syncFeatureView();
+    }
     lastMotion = now;
     cameraDirty = true;
     invalidateFrame();
@@ -933,7 +997,9 @@ async function initialize() {
   }));
   [...picker.room, ...document.querySelectorAll('[data-map-room], [data-plan-zone], [data-gallery-room]')].forEach(button => button.addEventListener('click', () => {
     stopTour();
-    jump(viewAlias(button.dataset.room ?? button.dataset.mapRoom ?? button.dataset.planZone ?? button.dataset.galleryRoom));
+    const id = viewAlias(button.dataset.room ?? button.dataset.mapRoom ?? button.dataset.planZone ?? button.dataset.galleryRoom);
+    if (button.dataset.galleryView) inspectFeature(id, button.dataset.galleryView);
+    else jump(id);
   }));
   picker.floor.forEach(button => button.addEventListener('click', () => {
     changeFinish('floor', button.dataset.floor);
